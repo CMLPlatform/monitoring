@@ -1,0 +1,20 @@
+# Managed by copier. Do not edit by hand. Run: copier update
+_commit: v0.17.0
+_src_path: gh:simonvanlierde/project-templates
+author_email: simonvanlierde@users.noreply.github.com
+author_name: Simon van Lierde
+copyright_year: '2026'
+customise: true
+decision_records: false
+dependency_bot: dependabot
+extras:
+- cold_install
+github_user: CMLPlatform
+level: standard
+license: MIT
+project_description: Central OpenTelemetry observability stack for CML research platforms
+project_name: monitoring
+public: true
+site: none
+stacks:
+- docker

@@ -23,13 +23,15 @@ request outside what the stack sets out to do is closed with a link to this sect
 ## Set up and check
 
 You need Docker with the Compose plugin, [`just`](https://github.com/casey/just),
-and `jq` for the local regression checks.
+and `jq` for the local regression checks. In a fresh checkout, create the local
+environment with `test -e .env || install -m 600 .env.example .env`. The checks
+read Compose variables and verify the file permissions.
 `just hooks` installs the git hooks (with [prek](https://prek.j178.dev), which sets up the
 Python environment for the citation hooks itself). `just check` runs the static checks and
 validates every config, `just smoke` starts a throwaway copy of the stack and sends it
-telemetry, and `just fmt` formats the YAML. CI runs `just lint`, `just overlay-check`,
+telemetry, and `just fmt` formats YAML and the shell helpers in `.github/scripts/`. CI runs `just lint`, `just overlay-check`,
 `just validate` and `just smoke`, plus `just infra-validate` when `infra/` changes. The
-[Verification commands](../docs/RUNBOOK.md#verification-commands) table in the runbook lists every recipe.
+[Verification commands](../docs/RUNBOOK.md#verification-commands) table in the runbook describes the operational checks.
 CI also checks the README demo on a fresh runner and checks the demo dependency licences.
 
 Add or update tests for each behaviour change, including bug fixes. Extend the assertions
@@ -42,6 +44,7 @@ checked by Ruff for Python, ShellCheck for shell scripts, and yamllint and yamlf
   `type(scope): summary`, in the imperative, lower case, with no period. Add a body only
   when the change needs one, with a bullet per logical chunk. The commit-msg hook refuses a
   first line that breaks the rule.
+- Sign off each commit with `git commit -s`.
 - **The pull request title** becomes the squash commit subject, so it follows the same rule.
 - **The pull request body** starts from the [template](pull_request_template.md).
 - **The changelog** ([CHANGELOG.md](../CHANGELOG.md)) follows

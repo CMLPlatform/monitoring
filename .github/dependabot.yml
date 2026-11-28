@@ -5,6 +5,8 @@ updates:
   # PR; bisect it by dropping images from the branch if it goes red.
   - package-ecosystem: "docker-compose"
     directory: "/"
+    cooldown: {default-days: 7}
+    commit-message: {prefix: chore, include: scope}
     schedule:
       interval: "weekly"
     groups:
@@ -14,6 +16,8 @@ updates:
   # The spoke images every project host runs.
   - package-ecosystem: "docker-compose"
     directory: "/templates/spoke/host"
+    cooldown: {default-days: 7}
+    commit-message: {prefix: chore, include: scope}
     schedule:
       interval: "weekly"
     groups:
@@ -23,6 +27,8 @@ updates:
   # The demo: one PR per month for all of it.
   - package-ecosystem: "docker"
     directory: "/demo"
+    cooldown: {default-days: 7}
+    commit-message: {prefix: chore, include: scope}
     schedule:
       interval: "monthly"
     groups:
@@ -31,6 +37,8 @@ updates:
 
   - package-ecosystem: "pip"
     directory: "/demo"
+    cooldown: {default-days: 7}
+    commit-message: {prefix: chore, include: scope}
     schedule:
       interval: "monthly"
     groups:
@@ -46,6 +54,8 @@ updates:
   # main.tf but not the hashes in .terraform.lock.hcl; see the runbook.
   - package-ecosystem: "terraform"
     directory: "/infra"
+    cooldown: {default-days: 7}
+    commit-message: {prefix: chore, include: scope}
     schedule:
       interval: "monthly"
     groups:
@@ -54,6 +64,8 @@ updates:
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    cooldown: {default-days: 7}
+    commit-message: {prefix: chore, include: scope}
     schedule:
       interval: "weekly"
     groups:
@@ -62,4 +74,14 @@ updates:
       # As with pip above, advisories ignore the version-update group.
       actions-security:
         applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    cooldown: {default-days: 7}
+    commit-message: {prefix: chore, include: scope}
+    schedule:
+      interval: "weekly"
+    groups:
+      hooks:
         patterns: ["*"]

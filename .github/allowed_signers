@@ -1,0 +1,5 @@
+# The release workflow checks tag signatures against these SSH public keys on
+# the default branch. See docs/RUNBOOK.md, "Cutting a release", for tag protection.
+# To add a signing key, commit the output on main:
+#   echo "$(git config user.email) namespaces=\"git\" $(cat "$(git config --type=path user.signingkey | sed 's/\.pub$//').pub")" >>.github/allowed_signers
+# Format: "ALLOWED SIGNERS" in ssh-keygen(1).

@@ -1,0 +1,262 @@
+name: copier update
+
+# Dependabot can't update a Copier template, so this opens the update PR. It runs
+# weekly, finds each template's newest tag, and does nothing when `_commit` in every
+# .copier-answers*.yml already is that tag. The PR lives on one fixed branch.
+# GITHUB_TOKEN can't push changes to .github/workflows/, and its PR checks need
+# approval. A token from your own GitHub App can push workflows and start checks.
+# Without it, an update that touches a workflow opens an issue. See "The update
+# App" in the template's docs/updates.md.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  # Dependabot cannot read this pin; template updates refresh it.
+  COPIER_VERSION: 9.19.1
+
+jobs:
+  update:
+    name: copier update
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # As in python.yml: uv checks every package against OSV's malware advisories before
+      # its code runs. The preview flag only silences the "experimental" warning.
+      UV_MALWARE_CHECK: "1"
+      UV_PREVIEW_FEATURES: malware-check
+    outputs:
+      latest: ${{ steps.copier.outputs.latest }}
+    steps:
+      - name: Require the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: test "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+          version: "0.13.6"
+
+      # The template runs no Copier tasks, so there is no --trust.
+      - name: Update from the newest template tag
+        shell: bash
+        run: |-
+          # Each answers file is one template: this one, plus any layered over it
+          # (`.copier-answers.<name>.yml`). Copier refuses to update a dirty tree, so each
+          # layer's update is committed here; the patch is everything since the checkout.
+          base=$(git rev-parse HEAD)
+          # A merge conflict must not put markers into a file: a workflow with markers does not run, and
+          # neither does the package. A hunk whose lines differ only in a pinned SHA and its comment keeps
+          # the project's pins, which its dependency bot owns. Any other conflict leaves the project's
+          # file as it was and writes the merge, markers in it, to `<file>.rej` (`<file>.<layer>.rej` for
+          # a layered template): the hooks refuse a pull request that still has one. -I keeps a module
+          # the update rendered at the project root out of the import path.
+          resolve=$(cat <<'PY'
+          import re, subprocess, sys
+          before, layer = sys.argv[1:]
+          sha = re.compile(r"\b[0-9a-f]{40}\b")
+          mask = lambda line: sha.sub("SHA", line.partition(" #")[0])
+          block = re.compile(r"^<<<<<<< before updating\r?\n(.*?)^=======\r?\n(.*?)^>>>>>>> after updating\r?\n", re.M | re.S)
+          def pick(m):
+              mine, theirs = m[1].splitlines(), m[2].splitlines()
+              pins = mine and len(mine) == len(theirs) and all(sha.search(a) and sha.search(b) and mask(a) == mask(b) for a, b in zip(mine, theirs))
+              return m[1] if pins else m[0]
+          # -z: names end in NUL, unquoted, whatever characters they hold.
+          grep = ["git", "grep", "-l", "-I", "-z", "-e", "^<<<<<<< before updating", "--", ".", ":!*.rej"]
+          for name in filter(None, subprocess.run(grep, capture_output=True, text=True).stdout.split("\0")):
+              with open(name, encoding="utf-8", errors="surrogateescape", newline="") as f:
+                  merged = block.sub(pick, f.read())
+              if re.search(r"^<<<<<<< before updating\r?$", merged, re.M):
+                  rej = f"{name}.{layer}.rej" if layer else f"{name}.rej"
+                  with open(rej, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+                      f.write(merged)
+                  merged = subprocess.run(["git", "show", f"{before}:{name}"], capture_output=True, check=True).stdout.decode("utf-8", "surrogateescape")
+              with open(name, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+                  f.write(merged)
+          PY
+          )
+          titles=()
+          for answers in .copier-answers.yml .copier-answers.*.yml; do
+            [ -f "$answers" ] || continue
+            src=$(sed -n "s/^_src_path: *['\"]\{0,1\}\([^'\"]*\)['\"]\{0,1\}$/\1/p" "$answers")
+            url=${src/#gh:/https://github.com/}
+            tags=$(git ls-remote --tags --refs --sort=-v:refname "$url" 'v*' | sed 's|.*refs/tags/||' | sed -n '/-/!p')
+            current=$(sed -n "s/^_commit: *['\"]\{0,1\}\([^'\"]*\)['\"]\{0,1\}$/\1/p" "$answers")
+            if [ -z "$tags" ]; then
+              echo "::error::no stable v* tag found at $url (_src_path: $src in $answers)"
+              exit 1
+            fi
+            # The newest stable tag that is a week old. A younger tag waits, as `--exclude-newer` makes
+            # Copier's own dependencies wait: a template tag pushed with stolen credentials gets a week
+            # to be noticed before this workflow's token pushes it. The tagger date is the tagger's own
+            # claim, so this stops a careless tag, not a forged one. Templates under simonvanlierde/ are
+            # exempt, as his packages are from the release cooldown.
+            latest='' waiting=''
+            for tag in $tags; do
+              [ "$tag" = "$current" ] && break
+              if [[ $src == gh:simonvanlierde/* || $src == https://github.com/simonvanlierde/* ]]; then
+                latest=$tag
+                break
+              fi
+              tag_repo="$RUNNER_TEMP/tag-age"
+              rm -rf "$tag_repo"
+              git init -q "$tag_repo"
+              git -C "$tag_repo" fetch -q --depth=1 "$url" "refs/tags/$tag:refs/tags/$tag"
+              tagged=$(git -C "$tag_repo" for-each-ref --format='%(creatordate:unix)' "refs/tags/$tag")
+              if [ $(( $(date +%s) - tagged )) -ge 604800 ]; then
+                latest=$tag
+                break
+              fi
+              waiting=${waiting:-$tag}
+            done
+            if [ -z "$latest" ]; then
+              if [ -n "$waiting" ]; then
+                echo "::notice::$answers: $waiting is under a week old; leaving it for a later run."
+                echo "- \`$answers\`: \`$waiting\` is under a week old, so it waits." >>"$GITHUB_STEP_SUMMARY"
+              else
+                echo "$answers: already on $current."
+              fi
+              continue
+            fi
+            layer=${answers#.copier-answers.}
+            layer=${layer%yml}
+            layer=${layer%.}
+            before=$(git rev-parse HEAD)
+            uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" update --answers-file "$answers" --defaults --vcs-ref "$latest"
+            python3 -I -c "$resolve" "$before" "$layer"
+            git add -A
+            git -c core.hooksPath=/dev/null -c user.name=copier-update -c user.email=copier-update@localhost \
+              commit -q --allow-empty -m "$answers $latest"
+            titles+=("${layer:+$layer }$latest")
+          done
+          if [ ${#titles[@]} -eq 0 ]; then
+            exit 0
+          fi
+          summary=$(printf '%s, ' "${titles[@]}")
+          summary=${summary%, }
+
+          mkdir -p "$RUNNER_TEMP/copier-update"
+          git diff --binary "$base" HEAD >"$RUNNER_TEMP/copier-update/update.patch"
+
+          echo "latest=$summary" >>"$GITHUB_OUTPUT"
+        id: copier
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.copier.outputs.latest != ''
+        with:
+          name: copier-update
+          path: ${{ runner.temp }}/copier-update/update.patch
+          retention-days: 1
+          if-no-files-found: error
+
+  push:
+    name: publish copier update
+    needs: update
+    if: >-
+      needs.update.outputs.latest != ''
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Restrict this environment to the default branch before adding the App key.
+    environment: copier-update
+    permissions:
+      contents: write # without the App, GITHUB_TOKEN pushes the update branch
+      pull-requests: write # and opens or edits its PR
+      issues: write # to ask for a local update when it can't push one
+    steps:
+      # A fresh runner keeps Copier's dependencies away from the push token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: copier-update
+          path: ${{ runner.temp }}/copier-update/
+
+      # Apply data only: never import Git configuration or run files from the update.
+      - name: Apply the update patch
+        id: patch
+        env:
+          LATEST: ${{ needs.update.outputs.latest }}
+        shell: bash
+        run: |-
+          artifact="$RUNNER_TEMP/copier-update"
+          test -f "$artifact/update.patch" && test ! -L "$artifact/update.patch"
+          git switch -C chore/copier-update
+          git apply --index "$artifact/update.patch"
+          {
+            printf 'Update the project template to %s.\n' "$LATEST"
+            if git diff --cached --name-only --diff-filter=A -- '*.rej' | grep . >/dev/null; then
+              echo 'conflicts=true' >>"$GITHUB_OUTPUT"
+              echo
+              echo 'Resolve each .rej file before marking this pull request ready for review.'
+              git diff --cached --name-only --diff-filter=A -- '*.rej'
+            fi
+          } >"$artifact/body.md"
+          if git diff --cached --quiet --no-renames -- .github/workflows/; then
+            :
+          else
+            diff_status=$?
+            [ "$diff_status" -eq 1 ] || exit "$diff_status"
+            echo 'workflows=true' >>"$GITHUB_OUTPUT"
+          fi
+          git -c core.hooksPath=/dev/null -c user.name=github-actions[bot] \
+            -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -q -s -m "chore: update from template $LATEST"
+
+      # The App's token lasts an hour, reaches this repo only, and is revoked when the job ends.
+      - name: Get a token from the update App
+        id: app
+        if: vars.COPIER_UPDATE_CLIENT_ID != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.COPIER_UPDATE_CLIENT_ID }}
+          private-key: ${{ secrets.COPIER_UPDATE_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Push the update and open the PR
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          HAS_TOKEN: ${{ steps.app.outputs.token != '' }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.repository.default_branch }}
+          LATEST: ${{ needs.update.outputs.latest }}
+          WORKFLOWS: ${{ steps.patch.outputs.workflows }}
+          CONFLICTS: ${{ steps.patch.outputs.conflicts }}
+        shell: bash
+        run: |-
+          # Run the script from the checkout commit, before the update changed any files.
+          git show HEAD^:.github/scripts/publish-copier-update.sh >"$RUNNER_TEMP/publish-copier-update.sh"
+          bash "$RUNNER_TEMP/publish-copier-update.sh"
+
+  notify:
+    # Scheduled runs only: without it, a project stops getting template releases unseen.
+    name: "copier update: report failure"
+    needs: [update, push]
+    # A job that runs past timeout-minutes ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      title: Weekly template update failed

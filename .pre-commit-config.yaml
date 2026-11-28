@@ -43,7 +43,7 @@ repos:
         entry: just overlay-check
         language: system
         pass_filenames: false
-        files: ^(justfile$|tests/overlay-sdk\.compose\.yml$|copier\.yml|templates/spoke/|scripts/check-overlay\.sh)
+        files: ^(justfile$|just/|tests/overlay-sdk\.compose\.yml$|copier\.yml|templates/spoke/|scripts/check-overlay\.sh)
         stages: [pre-push]
 
   # GitHub's "Cite this repository" silently drops a CITATION.cff that fails its schema.
@@ -59,3 +59,29 @@ repos:
     hooks:
       - id: citesync
       - id: citesync-write
+
+  # A copier update that cannot merge a file leaves conflict markers or a .rej file: neither may reach main.
+  - repo: local
+    hooks:
+      - id: copier-update-conflict
+        name: a copier update left conflict markers
+        # \r? for a CRLF file, where Copier writes CRLF markers. A .rej file is the other hook's.
+        entry: '^(<<<<<<< before updating|>>>>>>> after updating)\r?$'
+        language: pygrep
+        types: [text]
+        exclude: '\.rej$'
+      - id: copier-update-rej
+        name: a copier update left a .rej file (resolve its hunks in the file next to it, then delete it)
+        entry: delete this file once its hunks are resolved
+        language: fail
+        files: '\.rej$'
+
+  # Refuse an unsigned commit before the dco workflow sees it: that checks fork pull requests,
+  # and every pull request with level=community. Merge commits are skipped, as there.
+  - repo: local
+    hooks:
+      - id: dco-signoff
+        name: commit message has a Signed-off-by line (git commit -s)
+        entry: sh -c 'test -f "$(git rev-parse --git-path MERGE_HEAD)" || grep -qE "^Signed-off-by:[ ].+ <[^>]+>[[:space:]]*$" "$1"' --
+        language: system
+        stages: [commit-msg]
