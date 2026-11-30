@@ -275,7 +275,6 @@ jobs:
     if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     permissions:
       issues: write # opens or comments on the failure issue
-    # NOTE: ./ rather than $/, which actionlint 1.7.12 in `just lint` rejects.
-    uses: ./.github/workflows/report-failure.yml # zizmor: ignore[self-repository]
+    uses: $/.github/workflows/report-failure.yml
     with:
       title: Weekly template update failed

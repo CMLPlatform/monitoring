@@ -482,7 +482,7 @@ account. Only a plan proves the provider still maps the config to the same
 resources.
 
 Nothing watches the tool images pinned in `just/local.just` (yamllint, yamlfmt,
-actionlint, ruff, gitleaks, OpenTofu, jq, Node) and `just/docker.just` (shellcheck,
+ruff, gitleaks, OpenTofu, jq, Node) and `just/docker.just` (shellcheck,
 shfmt). Bump those by hand.
 Node runs the browser RUM regression tests inside a container; contributors
 do not need a local Node installation.

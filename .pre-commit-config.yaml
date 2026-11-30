@@ -1,7 +1,7 @@
 # Installed by `just hooks` (prek).
 #   pre-commit  gitleaks on the staged diff; CITATION.cff against its schema;
 #               citesync; copier-update leftovers (conflict markers, .rej files);
-#               reuse, zizmor and typos
+#               reuse, zizmor, jactionlint and typos
 #   commit-msg  Conventional Commits shape of the first line; a Signed-off-by
 #               trailer (`git commit -s`)
 #   pre-push    `just check`, plus `just infra-validate` when infra/ changed and
@@ -101,6 +101,14 @@ repos:
     rev: c92afdf2c6ca336aaa8f39e2bd8d48f62dbd8e1f # frozen: v1.31.1
     hooks:
       - id: zizmor
+
+  # Checks what zizmor doesn't: unknown keys, bad `needs`, expression type errors,
+  # and shellcheck over every `run:` when shellcheck is on PATH. jactionlint is a
+  # maintained fork of actionlint that adds release, cache and concurrency checks.
+  - repo: https://github.com/jdx/jactionlint
+    rev: a65ab044e916760429068fe5794b8306abdfcbb9 # frozen: v2.3.0
+    hooks:
+      - id: jactionlint
 
   # Misspelt words in code, comments and docs. It fixes the ones it is sure of and
   # fails, so you review the fix. List a word it must leave alone in _typos.toml.
