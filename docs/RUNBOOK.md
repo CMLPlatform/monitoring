@@ -368,13 +368,13 @@ tofu apply
 In production, run the tunnel overlay alongside the core compose file:
 
 ```sh
-cp .env.example .env
+test -e .env || install -m 600 .env.example .env
 # Edit .env and set COMPOSE_FILE=compose.yml:compose.tunnel.yml
 just up
 just check
 ```
 
-When the tunnel overlay is active, `just up` validates critical security settings before starting:
+When the tunnel overlay is active, `just up` and `just restart` validate critical security settings before starting:
 
 - **`OTLP_AUTH_TOKEN`**: Refuses the default `local-dev-token`. Generate one with `openssl rand -hex 32`.
 - **`GRAFANA_ADMIN_PASSWORD`**: Refuses `change-me`. Set a strong password.
@@ -392,12 +392,12 @@ When the tunnel overlay is active, `just up` validates critical security setting
 | --- | --- |
 | `just lint` | Runs static checks (Compose, alert templates, YAML, workflows, shell, Python, JSON), plus secret-scan and browser RUM regression tests. |
 | `just validate` | Validates each service config with its respective tool container. |
-| `just check` | Runs `just lint` and `just validate`. |
+| `just check` | Checks the default Compose file and shell scripts, then runs `just lint` and `just validate`. |
 | `just smoke` | Boots an isolated copy of the stack and asserts ingestion, storage, and query APIs end-to-end. |
 | `just restore-check` | Verifies backup snapshot creation and restoration against the smoke stack. |
 | `just overlay-check` | Checks both CML overlay renders, tagged updates, SDK environment expansion, and rendered Alloy configs. |
 | `just probe-add` | Registers an outside-in HTTP/S probe target in `config/targets/probes.yaml`. |
-| `just hooks` | Installs git pre-commit and pre-push hooks (gitleaks, citation checks, check). |
+| `just hooks` | Installs pre-commit checks for secrets and citations, commit-msg checks for the title and sign-off, and pre-push validation. |
 
 ## Storage architecture and S3 migration
 
@@ -424,25 +424,47 @@ See the appendix of [ADR 0001](adr/0001-observability-stack.md) for detailed con
 
 ## Cutting a release
 
-A tag is the deployable unit: `bootstrap.sh` pins a new spoke's CML overlay
-(`copier.yml`) to the latest tag, and refuses to run without one.
+`bootstrap.sh` uses `git describe --tags --abbrev=0` to select a reachable Git
+tag for a new spoke. It can select that tag before a GitHub release exists.
+Restrict tag creation, updates and deletion to release maintainers with a GitHub
+tag ruleset covering every tag bootstrap can select. The tag supplies the release
+workflow and verification script, so anyone who can create a tag can change the
+checks that run for it.
 
-1. Add a `## [x.y.z] - date` section to `CHANGELOG.md` and merge it. Put
-   anything a spoke must do beyond `copier update` (change a variable) under
-   an `Upgrade` heading.
-2. Tag and push:
-
-   ```sh
-   git tag vx.y.z && git push origin vx.y.z
-   ```
-
-   The release workflow runs `just check` and publishes the GitHub release
-   with that changelog section as its body. No section, no release: the tag
-   stays, so fix the changelog on `main` and re-tag.
+1. Add the maintainer's SSH signing public key to `.github/allowed_signers` on
+   `main` before the first signed release. Configure Git to sign tags with that key.
+2. Put upgrade instructions for spokes under `Upgrade` in `[Unreleased]`. On a
+   release branch, run `just release X.Y.Z` to cut the changelog. Merge the
+   release commit, update local `main` and run the same command to sign and
+   push `vX.Y.Z`. CI runs `just check`, verifies the tag signature against the
+   allowed keys on the default branch and publishes that version's changelog section.
 3. Deploy the hub (below). Each spoke repo then takes the tag with
    `copier update --vcs-ref=vx.y.z` and the answers file of each layer it
    carries; [templates/README.md](../templates/README.md#upgrading-a-spoke)
    has the steps.
+
+## Updating the hub template
+
+The default Compose file, `compose.yaml`, is a symlink to the hub in `compose.yml`.
+Keep hub operations in `just/local.just`.
+
+The weekly Copier workflow reads `.copier-answers.yml` and proposes changes on
+`chore/copier-update`. Run `copier update --answers-file .copier-answers.yml` in a
+clean hub checkout to review an update locally. The root `copier.yml` publishes the
+spoke layers. The hub consumes only the base template.
+
+Enable the update App only for templates whose release process you trust.
+An App-created pull request can run its proposed workflows with repository
+credentials before anyone merges it. Keep the built-in token and review workflow
+changes manually when the template does not meet that requirement.
+
+For automatic PRs that change workflows, restrict the `copier-update` GitHub
+environment to `main`. Give the update App access to this repository, with write
+access to contents, pull requests and workflows. Set the environment variable
+`COPIER_UPDATE_CLIENT_ID` and the environment secret `COPIER_UPDATE_PRIVATE_KEY`.
+With the built-in token, workflow changes open an issue for a manual update.
+Other updates need GitHub Actions permission to create pull requests. See the
+[template update guide](https://github.com/simonvanlierde/project-templates/blob/v0.17.0/docs/updates.md#the-update-app).
 
 ## Upgrading images
 
@@ -459,8 +481,9 @@ one manual step: it bumps the constraint in `main.tf` but not the hashes in
 account. Only a plan proves the provider still maps the config to the same
 resources.
 
-Nothing watches the tool images pinned in the `justfile` (yamllint, yamlfmt,
-actionlint, shellcheck, ruff, gitleaks, OpenTofu, jq, Node). Bump those by hand.
+Nothing watches the tool images pinned in `just/local.just` (yamllint, yamlfmt,
+ruff, gitleaks, OpenTofu, jq, Node) and `just/docker.just` (shellcheck,
+shfmt). Bump those by hand.
 Node runs the browser RUM regression tests inside a container; contributors
 do not need a local Node installation.
 The backup recipes reuse the alpine image of `otel-queue-init` in

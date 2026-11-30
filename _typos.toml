@@ -1,0 +1,6 @@
+[default.extend-identifiers]
+# Preserve the format plural before typos splits its acronym.
+PNGs = "PNGs"
+
+# Words typos must leave alone. Add your own below.
+[default.extend-words]

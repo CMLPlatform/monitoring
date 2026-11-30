@@ -25,6 +25,13 @@ Notable changes to this stack. Format follows
 
 ### Added
 
+- Weekly pull requests update the hub from the shared project template.
+  The release workflow checks tag signatures against the keys in `.github/allowed_signers`.
+- `just release X.Y.Z` cuts `[Unreleased]` into a release commit. Run it again on `main` once
+  that commit merges, and it signs and pushes the `vX.Y.Z` tag.
+- A commit-msg hook refuses a commit without a `Signed-off-by` line: commit with `git commit -s`.
+- `just down` and `just logs` are back, as `docker compose down` and `docker compose logs -f`.
+
 - The CML overlay: two Copier templates in `copier.yml`, picked by `layer`, each with its own
   answers file. The project layer (`.copier-answers.cml.yml`) vendors `run_scheduled.sh` and
   renders the project's non-secret `.env` variables into `telemetry.env.example`. The host layer

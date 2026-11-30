@@ -65,7 +65,7 @@ Architecture decisions and trade-offs are documented in [ADR 0001 (Stack Selecti
 Prerequisites: Docker with [Compose plugin](https://docs.docker.com/compose/install/) and [`just`](https://github.com/casey/just#installation).
 
 ```sh
-cp .env.example .env
+install -m 600 .env.example .env
 just demo
 ```
 

@@ -19,6 +19,7 @@ git add .gitleaks.toml
 git -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=Test -c user.email=test@example.org commit -qm initial
 git -c core.hooksPath=/dev/null worktree add -q "$d/linked"
 cp "$root/justfile" "$d/linked/justfile"
+cp -R "$root/just" "$d/linked/just"
 cd "$d/linked"
 mkdir dashboards
 printf '{}\n' >dashboards/fixture.json
