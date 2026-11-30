@@ -82,10 +82,10 @@ repo-settings:
     fi
     # Adopt an existing ruleset by name, else one with the same target that protects the same
     # refs as the file, updating it in place. The list has no conditions, so each candidate is read.
-    for name in main main-checks tags; do
+    # NOTE: no `main` ruleset here: the repo keeps its own protect-main rule.
+    for name in main-checks tags; do
         file=.github/rulesets/$name.json
         case "$name" in
-            main) want='["~DEFAULT_BRANCH"]' filter='.[] | select(.target == "branch" and (.name | test("checks?") | not)) | .id' ;;
             main-checks) want='["~DEFAULT_BRANCH"]' filter='.[] | select(.target == "branch" and (.name | test("checks?"))) | .id' ;;
             tags) want='["refs/tags/v*"]' filter='.[] | select(.target == "tag") | .id' ;;
         esac
