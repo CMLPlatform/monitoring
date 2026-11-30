@@ -96,8 +96,8 @@ lint: uptime-test
     # Digest-pinned, so anything already local is current; only fetch what is missing.
     @printf '%s\n' {{lint_images}} | xargs -P 8 -I{} sh -c 'docker image inspect {} >/dev/null 2>&1 || docker pull -q {} >/dev/null'
     # Explicit -f, not the host's COMPOSE_FILE, so lint means the same here as in CI.
-    docker compose -f compose.yml config -q
-    CLOUDFLARE_TUNNEL_TOKEN=dummy docker compose -f compose.yml -f compose.tunnel.yml config -q
+    docker compose --env-file .env.example -f compose.yml config -q
+    CLOUDFLARE_TUNNEL_TOKEN=dummy docker compose --env-file .env.example -f compose.yml -f compose.tunnel.yml config -q
     {{compose_demo}} config -q
     # compose_smoke turns the JWT interpolation on.
     {{compose_smoke}} config -q

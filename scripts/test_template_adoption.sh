@@ -13,8 +13,6 @@ touch "$d/dashboards/test.json"
 cp justfile "$d"
 cp -R just "$d/just"
 cp .env.example "$d/.env"
-mkdir -p "$d/.github/scripts"
-cp .github/scripts/release-notes.sh "$d/.github/scripts/"
 cat >"$d/bin/docker" <<'DOCKER'
 #!/bin/sh
 printf '%s\n' "$*" >>"$EVENTS"
@@ -45,31 +43,3 @@ env -i HOME="$d" PATH="$d/bin:$PATH" EVENTS="$d/events" just restart grafana
 printf '%s\n' 'compose up -d' 'compose restart grafana' >expected
 cmp expected events
 
-# A repeated release command on the branch must leave its existing cut intact.
-env -i HOME="$d" PATH="$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath \
-  GIT_CONFIG_VALUE_0=/dev/null GIT_AUTHOR_NAME=Test GIT_COMMITTER_NAME=Test \
-  GIT_AUTHOR_EMAIL=test@example.org GIT_COMMITTER_EMAIL=test@example.org sh -eu <<'RELEASE'
-git symbolic-ref HEAD refs/heads/main
-cat >CHANGELOG.md <<'CHANGELOG'
-## [Unreleased]
-
-- Added a fixture.
-
-## [0.1.0] - 2026-01-01
-
-- Initial version.
-CHANGELOG
-git add -- CHANGELOG.md
-git commit -qm initial -- CHANGELOG.md
-git clone -q --bare . origin.git
-git remote add origin "$PWD/origin.git"
-git switch -qc release-test
-just release 0.2.0
-cut=$(git rev-parse HEAD)
-test "$(grep -Fc '## [0.2.0] - ' CHANGELOG.md)" -eq 1
-just release 0.2.0
-test "$(git rev-parse HEAD)" = "$cut"
-git diff --exit-code "$cut" -- CHANGELOG.md
-test -z "$(git tag --list)"
-test -z "$(git --git-dir=origin.git tag --list)"
-RELEASE

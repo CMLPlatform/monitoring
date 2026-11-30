@@ -1,7 +1,9 @@
 # Installed by `just hooks` (prek).
-#   pre-commit  gitleaks on the staged diff; CITATION.cff against its schema
-#               and citesync
-#   commit-msg  Conventional Commits shape on the first line
+#   pre-commit  gitleaks on the staged diff; CITATION.cff against its schema;
+#               citesync; copier-update leftovers (conflict markers, .rej files);
+#               reuse, zizmor and typos
+#   commit-msg  Conventional Commits shape of the first line; a Signed-off-by
+#               trailer (`git commit -s`)
 #   pre-push    `just check`, plus `just infra-validate` when infra/ changed and
 #               `just overlay-check` when the CML overlay changed
 # `prek run` runs the pre-commit stage on demand; `--hook-stage pre-push` the rest.
@@ -85,3 +87,30 @@ repos:
         entry: sh -c 'test -f "$(git rev-parse --git-path MERGE_HEAD)" || grep -qE "^Signed-off-by:[ ].+ <[^>]+>[[:space:]]*$" "$1"' --
         language: system
         stages: [commit-msg]
+
+  # Every file has a copyright and license, from REUSE.toml or its own header.
+  - repo: https://github.com/fsfe/reuse-tool
+    rev: a1bb792acda6fd0724936b4ebbdbc8eceb9c0459 # frozen: v6.2.0
+    hooks:
+      - id: reuse
+
+  # Audits .github/ for template injection, credential leakage, cache poisoning
+  # and impostor commits. Set GH_TOKEN to enable the audits that need the API;
+  # without it only the offline subset runs.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c92afdf2c6ca336aaa8f39e2bd8d48f62dbd8e1f # frozen: v1.31.1
+    hooks:
+      - id: zizmor
+
+  # Misspelt words in code, comments and docs. It fixes the ones it is sure of and
+  # fails, so you review the fix. List a word it must leave alone in _typos.toml.
+  - repo: https://github.com/crate-ci/typos
+    rev: 7f9d0819ca1c008ade73f4b41fa9d258d48f605b # frozen: v1.51.1
+    hooks:
+      - id: typos
+        # Copier writes the template's commit id here, and a hex id can spell a word
+        # typos rejects. typos knows English only, so it would rewrite valid words in
+        # translation catalogs: gettext .po files and anything in a locales/ directory.
+        # List other files with text in other languages under [files] extend-exclude in
+        # _typos.toml.
+        exclude: ^LICENSES/|^\.copier-answers\.yml$|\.po$|(^|/)locales/

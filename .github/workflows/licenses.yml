@@ -25,18 +25,17 @@ jobs:
         with:
           version: "0.13.6"
           enable-cache: false
-      - id: python
-        name: Read the demo runtime
+      - name: Read the demo runtime
         run: |
           version=$(sed -n 's/^FROM python:\([0-9]*\.[0-9]*\).*/\1/p' demo/Dockerfile)
           test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "PYTHON_VERSION=$version" >> "$GITHUB_ENV"
       # Resolve the same manifest as the demo image, including transitive packages.
       - run: >-
-          uv pip compile --python-version "${{ steps.python.outputs.version }}"
+          uv pip compile --python-version "$PYTHON_VERSION"
           demo/pyproject.toml -o "$RUNNER_TEMP/requirements.txt"
       - name: List licenses and reject incompatibility with the repository's MIT license
         run: >-
-          uv run --no-project --python "${{ steps.python.outputs.version }}"
+          uv run --no-project --python "$PYTHON_VERSION"
           --with-requirements "$RUNNER_TEMP/requirements.txt"
           --with licensecheck==2026.0.8 licensecheck --license MIT -r "$RUNNER_TEMP/requirements.txt" --zero

@@ -481,8 +481,9 @@ one manual step: it bumps the constraint in `main.tf` but not the hashes in
 account. Only a plan proves the provider still maps the config to the same
 resources.
 
-Nothing watches the tool images pinned in the `justfile` (yamllint, yamlfmt,
-actionlint, shellcheck, ruff, gitleaks, OpenTofu, jq, Node). Bump those by hand.
+Nothing watches the tool images pinned in `just/local.just` (yamllint, yamlfmt,
+actionlint, ruff, gitleaks, OpenTofu, jq, Node) and `just/docker.just` (shellcheck,
+shfmt). Bump those by hand.
 Node runs the browser RUM regression tests inside a container; contributors
 do not need a local Node installation.
 The backup recipes reuse the alpine image of `otel-queue-init` in

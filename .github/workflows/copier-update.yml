@@ -37,16 +37,19 @@ jobs:
       UV_PREVIEW_FEATURES: malware-check
     outputs:
       latest: ${{ steps.copier.outputs.latest }}
+      workflows: ${{ steps.copier.outputs.workflows }}
+      conflicts: ${{ steps.copier.outputs.conflicts }}
     steps:
       - name: Require the default branch
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
         run: test "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
+          ref: ${{ github.sha }}
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -92,6 +95,7 @@ jobs:
           PY
           )
           titles=()
+          lines=()
           for answers in .copier-answers.yml .copier-answers.*.yml; do
             [ -f "$answers" ] || continue
             src=$(sed -n "s/^_src_path: *['\"]\{0,1\}\([^'\"]*\)['\"]\{0,1\}$/\1/p" "$answers")
@@ -144,6 +148,7 @@ jobs:
             git -c core.hooksPath=/dev/null -c user.name=copier-update -c user.email=copier-update@localhost \
               commit -q --allow-empty -m "$answers $latest"
             titles+=("${layer:+$layer }$latest")
+            lines+=("- ${layer:-This template}: \`$current\` to \`$latest\`")
           done
           if [ ${#titles[@]} -eq 0 ]; then
             exit 0
@@ -151,9 +156,37 @@ jobs:
           summary=$(printf '%s, ' "${titles[@]}")
           summary=${summary%, }
 
+          # Copier exits 0 on conflicts; the step above turned them into .rej files. Only this run's
+          # count: a .rej the project already had is not news.
+          git -c core.quotePath=false diff --name-only --diff-filter=A "$base" HEAD -- '*.rej' >conflicts.txt
+          {
+            echo "Updates this project from its templates:"
+            echo
+            printf '%s\n' "${lines[@]}"
+            echo
+            echo "Read the diff before merging."
+            if [ -s conflicts.txt ]; then
+              echo
+              echo "These changes did not merge. Each file keeps the project's version, and the template's, with the conflicts marked, is in the \`.rej\` file next to it. Copy what you need into the file and delete the \`.rej\` file: the hooks fail while one is left. The PR stays a draft until you mark it ready."
+              echo
+              # A double-backtick span: a backtick in a file name cannot end it.
+              sed "s/.*/- \`\` & \`\`/" conflicts.txt
+            fi
+          } >body.md
           mkdir -p "$RUNNER_TEMP/copier-update"
+          mv body.md "$RUNNER_TEMP/copier-update/body.md"
           git diff --binary "$base" HEAD >"$RUNNER_TEMP/copier-update/update.patch"
 
+          if git diff --quiet --no-renames "$base" HEAD -- .github/workflows/; then
+            :
+          else
+            diff_status=$?
+            [ "$diff_status" -eq 1 ] || exit "$diff_status"
+            echo "workflows=true" >>"$GITHUB_OUTPUT"
+          fi
+          if [ -s conflicts.txt ]; then
+            echo "conflicts=true" >>"$GITHUB_OUTPUT"
+          fi
           echo "latest=$summary" >>"$GITHUB_OUTPUT"
         id: copier
 
@@ -161,19 +194,18 @@ jobs:
         if: steps.copier.outputs.latest != ''
         with:
           name: copier-update
-          path: ${{ runner.temp }}/copier-update/update.patch
+          path: ${{ runner.temp }}/copier-update/
           retention-days: 1
           if-no-files-found: error
 
   push:
     name: publish copier update
     needs: update
-    if: >-
-      needs.update.outputs.latest != ''
-      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: needs.update.outputs.latest != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Restrict this environment to the default branch before adding the App key.
+    # The App's private key is a secret of this environment, which `just repo-settings`
+    # limits to main, so a workflow on another branch can't read it.
     environment: copier-update
     permissions:
       contents: write # without the App, GITHUB_TOKEN pushes the update branch
@@ -183,8 +215,8 @@ jobs:
       # A fresh runner keeps Copier's dependencies away from the push token.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
+          ref: ${{ github.sha }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -193,31 +225,16 @@ jobs:
 
       # Apply data only: never import Git configuration or run files from the update.
       - name: Apply the update patch
-        id: patch
         env:
           LATEST: ${{ needs.update.outputs.latest }}
         shell: bash
         run: |-
           artifact="$RUNNER_TEMP/copier-update"
-          test -f "$artifact/update.patch" && test ! -L "$artifact/update.patch"
+          for file in update.patch body.md; do
+            test -f "$artifact/$file" && test ! -L "$artifact/$file"
+          done
           git switch -C chore/copier-update
           git apply --index "$artifact/update.patch"
-          {
-            printf 'Update the project template to %s.\n' "$LATEST"
-            if git diff --cached --name-only --diff-filter=A -- '*.rej' | grep . >/dev/null; then
-              echo 'conflicts=true' >>"$GITHUB_OUTPUT"
-              echo
-              echo 'Resolve each .rej file before marking this pull request ready for review.'
-              git diff --cached --name-only --diff-filter=A -- '*.rej'
-            fi
-          } >"$artifact/body.md"
-          if git diff --cached --quiet --no-renames -- .github/workflows/; then
-            :
-          else
-            diff_status=$?
-            [ "$diff_status" -eq 1 ] || exit "$diff_status"
-            echo 'workflows=true' >>"$GITHUB_OUTPUT"
-          fi
           git -c core.hooksPath=/dev/null -c user.name=github-actions[bot] \
             -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
             commit -q -s -m "chore: update from template $LATEST"
@@ -241,8 +258,8 @@ jobs:
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.repository.default_branch }}
           LATEST: ${{ needs.update.outputs.latest }}
-          WORKFLOWS: ${{ steps.patch.outputs.workflows }}
-          CONFLICTS: ${{ steps.patch.outputs.conflicts }}
+          WORKFLOWS: ${{ needs.update.outputs.workflows }}
+          CONFLICTS: ${{ needs.update.outputs.conflicts }}
         shell: bash
         run: |-
           # Run the script from the checkout commit, before the update changed any files.
@@ -251,12 +268,14 @@ jobs:
 
   notify:
     # Scheduled runs only: without it, a project stops getting template releases unseen.
+    # The only job that may write issues.
     name: "copier update: report failure"
     needs: [update, push]
     # A job that runs past timeout-minutes ends cancelled, not failed.
     if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     permissions:
       issues: write # opens or comments on the failure issue
-    uses: ./.github/workflows/report-failure.yml
+    # NOTE: ./ rather than $/, which actionlint 1.7.12 in `just lint` rejects.
+    uses: ./.github/workflows/report-failure.yml # zizmor: ignore[self-repository]
     with:
       title: Weekly template update failed

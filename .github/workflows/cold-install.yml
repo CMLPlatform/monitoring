@@ -1,3 +1,4 @@
+# NOTE: not the template's version: the README demo runs Docker, which its container job lacks.
 name: cold install
 
 on:
@@ -28,7 +29,7 @@ jobs:
       # Docker and Compose are supplied by the fresh runner; no build cache is restored.
       - name: Run the README quick start
         run: |
-          cp .env.example .env
+          install -m 600 .env.example .env
           just demo
       - name: Check the demo API and Grafana
         run: |
