@@ -7,7 +7,7 @@ Lightweight, zero-dependency browser telemetry for static websites, documentatio
 1. **LCP:** The latest paint candidate, exported once on trusted keyboard or click input, or when the page first hides.
 2. **CLS:** The largest session of unexpected shifts, with gaps under one second and a span under five seconds. Exported on the first hide, including zero, and on later hides when the page maximum increases.
 3. **Unhandled errors:** `window.onerror` exceptions and unhandled promise rejections.
-4. **Structured logs:** Shipped as standard OTLP/HTTP JSON (`/v1/logs`) to the central collector.
+4. **Structured logs:** Shipped as standard OTLP/HTTP JSON (`/v1/logs`) through the restricted ingestion proxy.
 
 The script drains pending performance records before exporting. Showing the page
 again preserves its CLS maximum. A later increase produces another log, not an

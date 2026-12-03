@@ -144,6 +144,32 @@ class RelayTest(unittest.TestCase):
                 release.set()
             self.assertEqual(alert.result(timeout=2), 204)
 
+    def test_short_burst_waits_for_a_worker(self):
+        full = threading.Barrier(5)
+        release = threading.Event()
+        original = Destination.do_POST
+
+        def delayed(handler):
+            if handler.path.startswith("/topic"):
+                full.wait(timeout=2)
+                release.wait(timeout=2)
+            original(handler)
+
+        with (
+            patch.object(Destination, "do_POST", delayed),
+            ThreadPoolExecutor() as pool,
+        ):
+            alerts = [pool.submit(self.request, "/alerts") for _ in range(4)]
+            try:
+                full.wait(timeout=2)
+                heartbeat = pool.submit(self.request, "/heartbeat")
+                with self.assertRaises(TimeoutError):
+                    heartbeat.result(timeout=0.15)
+            finally:
+                release.set()
+            self.assertEqual(heartbeat.result(timeout=2), 204)
+            self.assertEqual([alert.result(timeout=2) for alert in alerts], [204] * 4)
+
     def test_upstream_timeout_is_generic_failure(self):
         Destination.delay = 0.15
         with patch.object(relay, "TIMEOUT", 0.05):

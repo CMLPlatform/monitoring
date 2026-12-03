@@ -45,7 +45,10 @@ otlp_endpoint:
   help: The hub's OTLP/HTTP endpoint
   default: https://otel.cml-relab.org
   validator: >-
-    {% if not (otlp_endpoint | regex_search('^https://[^/\\s]+[^\\s]*\\Z')) %}must be a single-line https:// URL{% endif %}
+    {%- set host = '(?:[A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9A-Fa-f:.]+\\])' -%}
+    {%- if not (otlp_endpoint | regex_search('^https://' ~ host ~ '(?::[0-9]{1,5})?(?:/[^\\s$?#]*)?\\Z')) -%}
+    use an HTTPS endpoint with a host and optional port and path
+    {%- endif -%}
 
 contact:
   type: str

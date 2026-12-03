@@ -166,9 +166,12 @@ test('LCP ignores scroll and synthetic input before a trusted interaction', () =
 });
 
 test('LCP excludes pages loaded hidden and candidates painted after first hide', () => {
-  const hiddenPage = browser('hidden');
+  const hiddenPage = browser('hidden', false, 'https://rum.example.org/', {
+    'largest-contentful-paint': [{ startTime: 50 }],
+  });
+  assert.equal(hiddenPage.observers['largest-contentful-paint'], undefined);
   hiddenPage.document.visibilityState = 'visible';
-  hiddenPage.emit('pointerdown');
+  hiddenPage.emit('click', { isTrusted: true, timeStamp: 90 });
   assert.deepEqual(hiddenPage.values('LCP', 'duration_ms'), []);
   const page = browser();
   page.observers['largest-contentful-paint'].pending.push({ startTime: 3000 });

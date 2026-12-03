@@ -54,12 +54,12 @@ has_lines() {
 # --------------------------------------------------------------------- project layer
 out="$out_root/project"
 "${copier[@]}" copy --quiet --defaults --data project=demo-app --data env=staging \
-    --data contact=ops@example.org "$work/src" "$out"
+    --data contact=ops@example.org --data otlp_endpoint=https://ingest.example.org:4318/base "$work/src" "$out"
 expected=(scripts/run_scheduled.sh telemetry.env.example .copier-answers.cml.yml)
 check_files "$out" project scripts/run_scheduled.sh
 [[ -x "$out/scripts/run_scheduled.sh" ]] || fail "run_scheduled.sh lost its executable bit"
 has_lines "$out/telemetry.env.example" PROJECT=demo-app ENVIRONMENT=staging OTLP_AUTH_TOKEN= \
-    OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+    OTEL_EXPORTER_OTLP_ENDPOINT=https://ingest.example.org:4318/base OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
     "OTEL_EXPORTER_OTLP_HEADERS=\"Authorization=Bearer \${OTLP_AUTH_TOKEN}\"" \
     "OTEL_RESOURCE_ATTRIBUTES=project=demo-app,env=staging" \
     "# Questions about this project's telemetry: ops@example.org"
@@ -69,7 +69,7 @@ has_lines "$out/.copier-answers.cml.yml" "_src_path: $work/src" "layer: project"
 for gpu in true false; do
     out="$out_root/host-$gpu"
     "${copier[@]}" copy --quiet --defaults "${host_answers[@]}" --data project=demo-app \
-        --data gpu="$gpu" --data "stacks=demo-app=demo-app/prod other_stack=other/staging" \
+        --data gpu="$gpu" --data 'otlp_endpoint=https://[2001:db8::1]:4318/base' --data "stacks=demo-app=demo-app/prod other_stack=other/staging" \
         "$work/src" "$out"
     vendored=(compose.telemetry.yml deploy/alloy/config.alloy)
     [[ "$gpu" == false ]] || vendored+=(compose.telemetry.gpu.yml)
@@ -78,7 +78,7 @@ for gpu in true false; do
     gpu_metrics=""
     [[ "$gpu" == false ]] || gpu_metrics=1
     has_lines "$out/telemetry-host.env.example" PROJECT=demo-app ENVIRONMENT=prod OTLP_AUTH_TOKEN= \
-        "GPU_METRICS=$gpu_metrics"
+        'OTEL_EXPORTER_OTLP_ENDPOINT=https://[2001:db8::1]:4318/base' "GPU_METRICS=$gpu_metrics"
     has_lines "$out/.copier-answers.cml-host.yml" "layer: host"
     # Each stack maps in both relabel components: two rules match its Compose project.
     for want in 'regex         = "other_stack"/4' 'replacement   = "other"/2' 'replacement   = "staging"/2'; do
@@ -100,7 +100,7 @@ for bad in Demo -demo "demo app" $'demo\n' $'demo\r\n'; do
     refuse "project='$bad'" --data project="$bad"
     refuse "env='$bad'" --data project=demo --data env="$bad"
 done
-for bad in https:// $'https://example.org\nVALUE=example' $'https://example.org\r' 'https://example.org/ bad'; do
+for bad in https:// 'https://example.org:abc' 'https://example.org/path?mode=demo' 'https://?mode=demo' 'https://#demo' 'https://:4318' $'https://example.org\nVALUE=example' $'https://example.org\r' 'https://example.org/ bad'; do
     refuse "invalid project endpoint" --data project=demo --data otlp_endpoint="$bad"
     refuse "invalid host endpoint" "${host_answers[@]}" --data project=demo --data otlp_endpoint="$bad"
 done

@@ -31,6 +31,8 @@ def validate_target(url):
 class RelayServer(ThreadingHTTPServer):
     """Keep destinations outside Grafana's environment and contact point store."""
 
+    request_queue_size = 8
+
     def __init__(self, address, targets):
         self.targets = targets
         # Leave room under the container PID limit for the health probe.
@@ -38,7 +40,8 @@ class RelayServer(ThreadingHTTPServer):
         super().__init__(address, Handler)
 
     def process_request(self, request, client_address):
-        if not self.workers.acquire(blocking=False):
+        # Absorb a short burst without turning a healthy provider into a delivery failure.
+        if not self.workers.acquire(timeout=1):
             self.shutdown_request(request)
             return
         try:
