@@ -90,3 +90,40 @@ tests:
       - expr: ERROR_RATE
         eval_time: 10m
         exp_samples: []
+  - name: outside-in distinguishes application failure, failed scrape and missing or stale results
+    interval: 30s
+    input_series:
+      - series: 'up{job="blackbox",project="review",env="test",instance="passing"}'
+        values: '1+0x10'
+      - series: 'probe_success{job="blackbox",project="review",env="test",instance="passing"}'
+        values: '1+0x10'
+      - series: 'up{job="blackbox",project="review",env="test",instance="failing"}'
+        values: '1+0x10'
+      - series: 'probe_success{job="blackbox",project="review",env="test",instance="failing"}'
+        values: '0+0x10'
+      - series: 'up{job="blackbox",project="review",env="test",instance="failed-scrape"}'
+        values: '1+0x9 0'
+      - series: 'probe_success{job="blackbox",project="review",env="test",instance="failed-scrape"}'
+        values: '1+0x9 stale'
+      - series: 'up{job="blackbox",project="review",env="test",instance="missing"}'
+        values: '1+0x10'
+      - series: 'up{job="blackbox",project="review",env="test",instance="stale"}'
+        values: '1+0x10'
+      - series: 'probe_success{job="blackbox",project="review",env="test",instance="stale"}'
+        values: '1+0x4 _ _ _ _ _ _'
+      - series: 'up{job="blackbox",project="review",env="prod",instance="other-environment"}'
+        values: '1+0x10'
+    promql_expr_test:
+      - expr: PROBE_STATUS
+        eval_time: 5m
+        exp_samples:
+          - labels: '{job="blackbox",project="review",env="test",instance="passing"}'
+            value: 1
+          - labels: '{job="blackbox",project="review",env="test",instance="failing"}'
+            value: 0
+          - labels: '{job="blackbox",project="review",env="test",instance="failed-scrape"}'
+            value: 2
+          - labels: '{job="blackbox",project="review",env="test",instance="missing"}'
+            value: 2
+          - labels: '{job="blackbox",project="review",env="test",instance="stale"}'
+            value: 2

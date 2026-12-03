@@ -50,8 +50,11 @@ gf "$url/api/v1/provisioning/contact-points" \
 # ------------------------------------------------------------------- JWT auth
 # Grafana ignores an env key it no longer knows, so read the parsed setting
 # back, and check that a forged Access header is refused.
-gf "$url/api/admin/settings" | jq -e '.["auth.jwt"].enabled == "true"' >/dev/null \
-    || die "Grafana did not enable JWT auth from GF_AUTH_JWT_*; the Cloudflare Access path is broken"
+gf "$url/api/admin/settings" | jq -e '
+    .["auth.jwt"].enabled == "true"
+    and .["auth.jwt"].skip_org_role_sync == "true"
+    and .users.auto_assign_org_role == "Viewer"
+' >/dev/null || die "Grafana must enable JWT auth, preserve named roles and default new users to Viewer"
 code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Cf-Access-Jwt-Assertion: not-a-jwt' "$url/api/dashboards/home")"
 [[ "$code" == 401 ]] || die "a forged Access token got HTTP $code from Grafana, expected 401"
 
@@ -121,6 +124,13 @@ smoke_trace() {
 poll smoke_metric || die "the smoke metric never reached Prometheus with its project/env/department labels; see just smoke-logs"
 poll smoke_log || die "the smoke log never reached Loki with its department label; see just smoke-logs"
 poll smoke_trace || die "the smoke trace never reached Tempo with its trace/span identity and project/env/department attributes; see just smoke-logs"
+scoped_trace_search() {
+    gf -G --data-urlencode 'q={ resource.project = "smoke" && resource.env = "ci" }' \
+        --data-urlencode "start=$run_start" --data-urlencode "end=$(date +%s)" \
+        "$url/api/datasources/proxy/uid/tempo/api/search" \
+        | jq -e --arg trace "$trace_id" 'any(.traces[]?; .traceID == $trace)' >/dev/null
+}
+poll scoped_trace_search || die "the incident TraceQL search did not return the smoke trace"
 # The keystone alert (ProjectTelemetrySilent) and the coverage backstop key on the
 # gateway's ingest counters, so a renamed metric or a dropped attribute would
 # silence both without any other assertion noticing.

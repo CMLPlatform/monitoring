@@ -1,9 +1,10 @@
 """Check incident links and render PromQL cases from the provisioned dashboards."""
 
 import json
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DASHBOARDS = {
@@ -40,6 +41,50 @@ class IncidentContracts(unittest.TestCase):
             self.assertIn("${__field.labels.env:percentencode}", link["url"])
             self.assertIn("${__url_time_range}", link["url"])
 
+    def test_trace_search_preserves_incident_context(self):
+        for name in ("service-health", "logs"):
+            link = next(
+                x
+                for x in DASHBOARDS[name]["links"]
+                if x["title"] == "Search project traces"
+            )
+            url = link["url"]
+            for variable, value in (
+                ("${project:percentencode}", "cml-gallery"),
+                ("${env:percentencode}", "prod"),
+                ("${__from}", "1764792000000"),
+                ("${__to}", "1764795600000"),
+                ("${__org.id}", "1"),
+            ):
+                url = url.replace(variable, value)
+            path = urlsplit(url)
+            params = parse_qs(path.query)
+            trace = json.loads(params["panes"][0])["trace"]
+            self.assertEqual(path.path, "/explore")
+            self.assertEqual(params["orgId"], ["1"])
+            self.assertEqual(
+                trace["range"], {"from": "1764792000000", "to": "1764795600000"}
+            )
+            self.assertEqual(trace["datasource"], "tempo")
+            self.assertEqual(trace["queries"][0]["queryType"], "traceql")
+            self.assertEqual(
+                trace["queries"][0]["query"],
+                '{ resource.project = "cml-gallery" && resource.env = "prod" }',
+            )
+
+    def test_service_health_includes_probe_only_projects(self):
+        variables = DASHBOARDS["service-health"]["templating"]["list"]
+        for name in ("project", "env"):
+            variable = next(v for v in variables if v["name"] == name)
+            self.assertIn('up{job="blackbox"', variable["query"]["query"])
+        probes = panel("service-health", "Outside-in Probes")
+        for target in probes["targets"]:
+            self.assertTrue(target["instant"])
+        self.assertIn(
+            "Last sample age",
+            probes["transformations"][-1]["options"]["renameByName"].values(),
+        )
+
     def test_unknown_values_and_staleness_remain_visible(self):
         for p in DASHBOARDS["service-health"]["panels"]:
             if p["type"] == "stat":
@@ -72,12 +117,15 @@ def render_promtool_cases():
         ("ERROR_RATE", "Error Rate"),
         ("ERROR_TIMESERIES", "Error Rate over Time"),
         ("METRIC_AGE", "Newest Metric Age"),
+        ("PROBE_STATUS", "Outside-in Probes"),
     ):
         expr = panel("service-health", title)["targets"][0]["expr"]
         for variable, value in (
             ("${service:regex}", "api"),
             ("$project", "review"),
             ("$env", "test"),
+            ("${project:regex}", "review"),
+            ("${env:regex}", "test"),
             ("$service", "api"),
             ("$__rate_interval", "2m"),
         ):

@@ -226,6 +226,9 @@ services:
       GF_AUTH_JWT_EMAIL_CLAIM: email
       GF_AUTH_JWT_USERNAME_CLAIM: email
       GF_AUTH_JWT_AUTO_SIGN_UP: "true"
+      # Keep the role assigned to each operator in Grafana across Access logins.
+      GF_AUTH_JWT_SKIP_ORG_ROLE_SYNC: "true"
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
     healthcheck:
       !!merge <<: *healthcheck
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
