@@ -62,6 +62,12 @@ For evidence beyond raw metric retention, use the
 [independent uptime reports](UPTIME-EVIDENCE.md). Their evidence directory lives
 on a second host and needs its own backup; `just backup` does not include it.
 
+Loki can still answer scrapes while refusing log writes. At 90% disk usage it
+throttles writes to its write-ahead log. If the collector retries and Loki says
+`Ingester is shutting down`, check `docker compose logs loki` for
+`disk usage exceeded threshold, throttling writes` and check free space on the
+filesystem that holds `loki_data`. Free space before retrying.
+
 Loki and Tempo cannot cap their total size, so the disk alert at 80% is the
 backstop. Two warnings fire earlier. `HostDiskFilling` means a 6-hour linear
 fit says a filesystem is full within 3 days. `PrometheusCardinalityHigh`
