@@ -6,6 +6,11 @@ Notable changes to this stack. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- Shared-host overlays can collect container metrics without shipping a specific
+  stack's stdout logs. See the [host overlay setup](templates/README.md).
+
 ## [0.6.0] - 2026-12-03
 
 ### Upgrade

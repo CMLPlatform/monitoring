@@ -2,10 +2,18 @@
 // the CML host overlay from `stacks` in .copier-answers.cml-host.yml. Change the
 // answer with `copier update`, not this file. A container of any other Compose project
 // is not shipped. config.alloy, in the same directory, uses both components.
-{%- macro mapping(compose_label) %}
+{%- macro mapping(compose_label, drop_metrics_only=false) %}
 {%- for stack in stacks.split() %}
-{%- set compose, labels = stack.split('=') %}
+{%- set compose, labels = stack.split(':')[0].split('=') %}
 {%- set project, env = labels.split('/') %}
+{%- if drop_metrics_only and stack.endswith(':metrics-only') %}
+
+	rule {
+		source_labels = ["{{ compose_label }}"]
+		regex         = "{{ compose }}"
+		action        = "drop"
+	}
+{%- else %}
 
 	rule {
 		source_labels = ["{{ compose_label }}"]
@@ -20,6 +28,7 @@
 		target_label  = "env"
 		replacement   = "{{ env }}"
 	}
+{%- endif %}
 {%- endfor %}
 
 	rule {
@@ -31,7 +40,7 @@
 
 discovery.relabel "projects" {
 	targets = discovery.relabel.containers.output
-{{- mapping("__meta_docker_container_label_com_docker_compose_project") }}
+{{- mapping("__meta_docker_container_label_com_docker_compose_project", drop_metrics_only=true) }}
 }
 
 prometheus.relabel "cadvisor_projects" {

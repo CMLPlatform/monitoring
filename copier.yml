@@ -68,13 +68,14 @@ stacks:
   type: str
   help: >-
     The Compose projects on the machine to ship, as compose-project=project/env, space
-    separated (`cmlops=cmlops/prod r9lab_staging=r9lab/staging`). Other containers are not shipped.
+    separated. Append :metrics-only to a mapping to skip that stack's stdout logs.
+    Other containers are not shipped.
   default: "{{ project }}={{ project }}/{{ env }}"
   when: "{{ layer == 'host' }}"
   validator: >-
-    {%- set pair = '[a-z0-9][a-z0-9_-]*=[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*' -%}
+    {%- set pair = '[a-z0-9][a-z0-9_-]*=[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*(?::metrics-only)?' -%}
     {%- if not (stacks | regex_search('^' ~ pair ~ '( ' ~ pair ~ ')*\\Z')) -%}
-    must be compose-project=project/env pairs separated by spaces
+    must be compose-project=project/env mappings separated by spaces, with optional :metrics-only
     {%- elif (stacks.split() | map('regex_replace', '=.*$', '') | unique | list | length)
         != (stacks.split() | length) -%}
     each Compose project must appear only once
