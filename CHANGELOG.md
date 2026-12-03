@@ -38,12 +38,16 @@ Notable changes to this stack. Format follows
 - Run a [backup and restore drill](docs/RUNBOOK.md#verification-commands) against a
   disposable copy of the stack.
 
-- Weekly pull requests update the hub from the shared project template.
-  The release workflow checks tag signatures against the keys in `.github/allowed_signers`.
-- `just release X.Y.Z` cuts `[Unreleased]` into a release commit. Run it again on `main` once
-  that commit merges, and it signs and pushes the `vX.Y.Z` tag.
+- The hub uses v0.19.0 of the shared project template and checks weekly for
+  updates. See [updating the hub template](docs/RUNBOOK.md#updating-the-hub-template).
+- `just release X.Y.Z` cuts `[Unreleased]` into a release commit. Before merging,
+  record the reviewed tree with `just review-stamp`. Once the release commit and
+  stamp are on `main`, rerun the release command to sign and push the tag.
+  The release workflow checks the signature against the keys in
+  `.github/allowed_signers`. See [cutting a release](docs/RUNBOOK.md#cutting-a-release).
 - A commit-msg hook refuses a commit without a `Signed-off-by` line: commit with `git commit -s`.
-- `just down` and `just logs` are back, as `docker compose down` and `docker compose logs -f`.
+- `just down` removes the stack and containers from dropped Compose overlays.
+  `just logs` follows the stack logs.
 
 - The CML overlay: two Copier templates in `copier.yml`, picked by `layer`, each with its own
   answers file. The project layer (`.copier-answers.cml.yml`) vendors `run_scheduled.sh` and
