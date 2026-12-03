@@ -10,6 +10,13 @@ Notable changes to this stack. Format follows
 
 - Shared-host overlays can collect container metrics without shipping a specific
   stack's stdout logs. See the [host overlay setup](templates/README.md).
+- During an incident, check outside-in HTTP probe status and sample age, and
+  search a project's traces in Tempo without a trace ID. Project and environment
+  filters keep projects that went silent earlier in the time range. See the
+  [incident workflow](docs/RUNBOOK.md#incident-workflow).
+- A Grafana admin can give a Cloudflare Access operator the Editor role to enable
+  Explore; Grafana keeps that role on later logins. See
+  [changing the Cloudflare edge](docs/RUNBOOK.md#changing-the-cloudflare-edge).
 
 ## [0.6.0] - 2026-12-03
 
