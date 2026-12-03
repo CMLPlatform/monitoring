@@ -6,7 +6,13 @@ Notable changes to this stack. Format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### Upgrade
+
+- Hub operators upgrading from direct Grafana delivery must set both `ALERT_WEBHOOK_URL`
+  and `HEARTBEAT_URL` in `.env` and run `just up`. Verify receipt at both destinations
+  before rotating the old URLs. See [alert delivery](docs/RUNBOOK.md#alert-delivery).
 
 - Spokes that vendored the templates by `curl` move to the CML overlay, one layer at a time:
   - In each project repo, the project layer:
@@ -24,6 +30,13 @@ Notable changes to this stack. Format follows
     Later tags arrive with `copier update` and each layer's answers file.
 
 ### Added
+
+- Follow an alert into the affected project's metrics, logs, traces and runbook without
+  losing its time range. See the [incident workflow](docs/RUNBOOK.md#incident-workflow).
+- Keep [independent daily uptime reports](docs/UPTIME-EVIDENCE.md) beyond Prometheus's
+  retention window. Reports keep successful, failed and unobserved slots separate.
+- Run a [backup and restore drill](docs/RUNBOOK.md#verification-commands) against a
+  disposable copy of the stack.
 
 - Weekly pull requests update the hub from the shared project template.
   The release workflow checks tag signatures against the keys in `.github/allowed_signers`.
@@ -43,6 +56,12 @@ Notable changes to this stack. Format follows
   validates each rendered agent config with the pinned Alloy.
 
 ### Fixed
+
+- Route Grafana alerts and the dead-man's-switch heartbeat through an internal relay.
+  Destination credentials stay outside Grafana, and Watchdog stops sending when
+  notification delivery or the Grafana scrape fails.
+- Report the latest LCP paint and the largest CLS session in the browser RUM snippet.
+  The snippet omits raw error messages, stacks, referrers and browser authorization.
 
 - Require Copier 9.19.1, matching the version used to validate both layers and tagged updates.
 - Reject newline-bearing project, environment and stack answers before rendering environment files.
@@ -483,7 +502,8 @@ Initial stack: OTel Collector → Loki / Tempo / Prometheus → Grafana wired
 for cross-signal correlation, exposed via Cloudflare Tunnel, with RELab
 dashboards.
 
-[Unreleased]: https://github.com/CMLPlatform/monitoring/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/CMLPlatform/monitoring/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/CMLPlatform/monitoring/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/CMLPlatform/monitoring/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/CMLPlatform/monitoring/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/CMLPlatform/monitoring/compare/v0.2.0...v0.3.0
