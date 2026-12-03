@@ -11,8 +11,8 @@ authors:
     orcid: "https://orcid.org/0009-0006-6953-909X"
 repository-code: "https://github.com/CMLPlatform/monitoring"
 license: MIT
-version: 0.6.0
-date-released: "2026-12-03"
+version: 0.7.0
+date-released: "2026-12-04"
 keywords:
   - "observability"
   - "opentelemetry"

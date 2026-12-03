@@ -6,6 +6,8 @@ Notable changes to this stack. Format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
 ### Added
 
 - Shared-host overlays can collect container metrics without shipping a specific
@@ -518,7 +520,8 @@ Initial stack: OTel Collector → Loki / Tempo / Prometheus → Grafana wired
 for cross-signal correlation, exposed via Cloudflare Tunnel, with RELab
 dashboards.
 
-[Unreleased]: https://github.com/CMLPlatform/monitoring/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/CMLPlatform/monitoring/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/CMLPlatform/monitoring/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/CMLPlatform/monitoring/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/CMLPlatform/monitoring/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/CMLPlatform/monitoring/compare/v0.3.0...v0.4.0
