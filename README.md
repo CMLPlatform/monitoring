@@ -31,7 +31,7 @@ Connecting a service takes about five minutes without application code changes.
 See [docs/ONBOARDING.md](docs/ONBOARDING.md) for step-by-step recipes:
 
 1. **Web services (FastAPI/Python):** Add standard OTel environment variables to emit traces, RED metrics, and correlated logs.
-2. **Static websites and portals:** Register an outside-in uptime probe (`just probe-add`) or drop in the browser Real User Monitoring snippet ([`templates/web/rum.html`](templates/web/rum.html)) for Core Web Vitals.
+2. **Static websites and portals:** Start with an outside-in uptime probe (`just probe-add`). Add [browser telemetry](templates/web/README.md) for Core Web Vitals only once a restricted ingestion proxy is ready.
 3. **Project hosts and VMs:** Run `./bootstrap.sh <project> <env>` to deploy a Grafana Alloy agent for container logs and host resources.
 
 ## Architecture
@@ -100,6 +100,7 @@ just check
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Host operations, pre-flight guards, alerts, and troubleshooting |
 | [docs/adr/](docs/adr/) | Architectural Decision Records (ADR 0001, ADR 0002) |
 | [CHANGELOG.md](CHANGELOG.md) | Release history and upgrade notes |
+| [docs/roadmap.md](docs/roadmap.md) | Planned rollouts, recovery checks, and features |
 | [CONTRIBUTING.md](.github/CONTRIBUTING.md) | Contribution workflow, conventions, and checks |
 | [SECURITY.md](.github/SECURITY.md) | Security policy and vulnerability disclosure |
 
