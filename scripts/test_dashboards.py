@@ -1,10 +1,11 @@
 """Check incident links and render PromQL cases from the provisioned dashboards."""
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DASHBOARDS = {
@@ -42,15 +43,19 @@ class IncidentContracts(unittest.TestCase):
             self.assertIn("${__url_time_range}", link["url"])
 
     def test_trace_search_preserves_incident_context(self):
-        for name in ("service-health", "logs"):
-            link = next(
-                x
+        urls = {
+            name: next(
+                x["url"]
                 for x in DASHBOARDS[name]["links"]
                 if x["title"] == "Search project traces"
             )
-            url = link["url"]
+            for name in ("service-health", "logs")
+        }
+        # Links can't be shared between dashboards, so the two copies must not drift.
+        self.assertEqual(urls["service-health"], urls["logs"])
+        for url in urls.values():
             for variable, value in (
-                ("${project:percentencode}", "cml-gallery"),
+                ("${project:percentencode}", quote("cml gallery&x", safe="")),
                 ("${env:percentencode}", "prod"),
                 ("${__from}", "1764792000000"),
                 ("${__to}", "1764795600000"),
@@ -67,9 +72,10 @@ class IncidentContracts(unittest.TestCase):
             )
             self.assertEqual(trace["datasource"], "tempo")
             self.assertEqual(trace["queries"][0]["queryType"], "traceql")
+            self.assertEqual(trace["queries"][0]["datasource"]["uid"], "tempo")
             self.assertEqual(
                 trace["queries"][0]["query"],
-                '{ resource.project = "cml-gallery" && resource.env = "prod" }',
+                '{ resource.project = "cml gallery&x" && resource.env = "prod" }',
             )
 
     def test_service_health_includes_probe_only_projects(self):
@@ -77,6 +83,13 @@ class IncidentContracts(unittest.TestCase):
         for name in ("project", "env"):
             variable = next(v for v in variables if v["name"] == name)
             self.assertIn('up{job="blackbox"', variable["query"]["query"])
+            self.assertEqual(variable["query"]["qryType"], 3)
+            self.assertEqual(variable["refresh"], 2)
+            # query_result returns whole series lines; the regex must pick the label value.
+            line = '{%s="cml-gallery"} 1 1764792000000' % name
+            self.assertEqual(
+                re.search(variable["regex"].strip("/"), line).group(1), "cml-gallery"
+            )
         probes = panel("service-health", "Outside-in Probes")
         for target in probes["targets"]:
             self.assertTrue(target["instant"])

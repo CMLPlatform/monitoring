@@ -51,7 +51,8 @@ discovery.relabel "containers" {
 }
 
 // project and env come from discovery.relabel.projects (projects.alloy), which also
-// drops every container whose Compose project the host's answers do not name.
+// drops every container whose Compose project the host's answers do not name, and the
+// containers of `:metrics-only` stacks.
 loki.source.docker "containers" {
 	host       = "tcp://docker-socket-proxy:2375"
 	targets    = discovery.relabel.projects.output

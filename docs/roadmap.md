@@ -2,13 +2,13 @@
 
 Last reviewed: 2026-12-03
 
-We’re making the hub easier to operate and the spokes easier to verify. A
+This roadmap makes the hub easier to operate and the spokes easier to verify. A
 configured rule or a green dashboard is not proof that telemetry arrived or
 that someone received an alert.
 
 ## Now
 
-- **Start independent uptime collection.** Run the probe outside the hub’s
+- **Start independent uptime collection.** Run the probe outside the hub's
   failure domain and back up its evidence directory separately. Count failed
   observations and unknown intervals separately from successful probes.
   See [uptime evidence](UPTIME-EVIDENCE.md).

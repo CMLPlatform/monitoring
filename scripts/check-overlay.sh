@@ -69,6 +69,7 @@ has_lines "$out/.copier-answers.cml.yml" "_src_path: $work/src" "layer: project"
 for gpu in true false; do
     out="$out_root/host-$gpu"
     stacks='demo-app=demo-app/prod other_stack=other/staging'
+    # gpu=false doubles as the :metrics-only case
     if [[ "$gpu" == false ]]; then stacks+=:metrics-only; fi
     "${copier[@]}" copy --quiet --defaults "${host_answers[@]}" --data project=demo-app \
         --data gpu="$gpu" --data 'otlp_endpoint=https://[2001:db8::1]:4318/base' --data "stacks=$stacks" \
@@ -86,10 +87,11 @@ for gpu in true false; do
     has_lines "$out/.copier-answers.cml-host.yml" "stacks: $stacks"
     sed '/^prometheus.relabel /,$d' "$config" >"$work/logs-$gpu"
     sed -n '/^prometheus.relabel /,$p' "$config" >"$work/metrics-$gpu"
-    has_lines "$work/logs-$gpu" $'\t\treplacement   = "demo-app"'
+    has_lines "$work/logs-$gpu" 'discovery.relabel "projects" {' $'\t\treplacement   = "demo-app"' \
+        $'\t\treplacement   = "prod"'
     has_lines "$work/metrics-$gpu" $'\t\treplacement   = "other"' $'\t\treplacement   = "staging"'
 done
-has_lines "$work/logs-true" $'\t\treplacement   = "other"'
+has_lines "$work/logs-true" $'\t\treplacement   = "other"' $'\t\treplacement   = "staging"'
 [[ "$(sed -n '/regex.*= "other_stack"/{n;p;}' "$work/logs-false")" == $'\t\taction        = "drop"' ]] ||
     fail 'the metrics-only stack must be dropped from Docker log discovery'
 cmp -s "$work/metrics-true" "$work/metrics-false" || fail 'metrics-only changed the container metrics mappings'
