@@ -64,10 +64,10 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "query_result(group by (project) (http_server_request_duration_seconds_count or up{job=\"blackbox\"}))",
+        "definition": "query_result(group by (project) (present_over_time(http_server_request_duration_seconds_count[${__range_s}s]) or present_over_time(up{job=\"blackbox\"}[${__range_s}s])))",
         "query": {
           "qryType": 3,
-          "query": "query_result(group by (project) (http_server_request_duration_seconds_count or up{job=\"blackbox\"}))",
+          "query": "query_result(group by (project) (present_over_time(http_server_request_duration_seconds_count[${__range_s}s]) or present_over_time(up{job=\"blackbox\"}[${__range_s}s])))",
           "refId": "var"
         },
         "refresh": 2,
@@ -85,10 +85,10 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "query_result(group by (env) (http_server_request_duration_seconds_count{project=~\"${project:regex}\"} or up{job=\"blackbox\",project=~\"${project:regex}\"}))",
+        "definition": "query_result(group by (env) (present_over_time(http_server_request_duration_seconds_count{project=~\"${project:regex}\"}[${__range_s}s]) or present_over_time(up{job=\"blackbox\",project=~\"${project:regex}\"}[${__range_s}s])))",
         "query": {
           "qryType": 3,
-          "query": "query_result(group by (env) (http_server_request_duration_seconds_count{project=~\"${project:regex}\"} or up{job=\"blackbox\",project=~\"${project:regex}\"}))",
+          "query": "query_result(group by (env) (present_over_time(http_server_request_duration_seconds_count{project=~\"${project:regex}\"}[${__range_s}s]) or present_over_time(up{job=\"blackbox\",project=~\"${project:regex}\"}[${__range_s}s])))",
           "refId": "var"
         },
         "refresh": 2,
@@ -144,7 +144,7 @@
     {
       "type": "table",
       "title": "Outside-in Probes",
-      "description": "HTTP probes from the hub at the end of the selected time range. No recent data means the last result is older than 90 seconds, the scrape failed, or no result arrived. An empty table means Prometheus has no matching scrape target. This does not show the independent evidence probe.",
+      "description": "HTTP probes from the hub at the end of the selected time range. No recent data means the last result is older than 90 seconds, the scrape failed, or no result arrived. Last sample age looks back up to 15 minutes. An empty table means Prometheus has no matching scrape target. This does not show the independent evidence probe.",
       "gridPos": {
         "h": 6,
         "w": 24,
@@ -176,7 +176,7 @@
           "format": "table",
           "instant": true,
           "range": false,
-          "expr": "time() - timestamp(probe_success{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"})",
+          "expr": "time() - ((timestamp(probe_success{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"}) or last_over_time(timestamp(probe_success{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"})[15m:15s]) >= time() - 15 * 60) and on (project, env, instance) up{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"})",
           "refId": "B"
         }
       ],

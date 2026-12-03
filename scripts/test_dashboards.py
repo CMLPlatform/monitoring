@@ -113,13 +113,22 @@ class IncidentContracts(unittest.TestCase):
 
 def render_promtool_cases():
     template = (ROOT / "tests" / "dashboard-rules.test.yml").read_text()
-    for token, title in (
-        ("ERROR_RATE", "Error Rate"),
-        ("ERROR_TIMESERIES", "Error Rate over Time"),
-        ("METRIC_AGE", "Newest Metric Age"),
-        ("PROBE_STATUS", "Outside-in Probes"),
+    queries = {}
+    for token, title, target in (
+        ("ERROR_RATE", "Error Rate", 0),
+        ("ERROR_TIMESERIES", "Error Rate over Time", 0),
+        ("METRIC_AGE", "Newest Metric Age", 0),
+        ("PROBE_STATUS", "Outside-in Probes", 0),
+        ("PROBE_AGE", "Outside-in Probes", 1),
     ):
-        expr = panel("service-health", title)["targets"][0]["expr"]
+        queries[token] = panel("service-health", title)["targets"][target]["expr"]
+    for variable in DASHBOARDS["service-health"]["templating"]["list"]:
+        if variable["name"] in ("project", "env"):
+            query = variable["query"]["query"]
+            queries[f"{variable['name'].upper()}_OPTIONS"] = query.removeprefix(
+                "query_result("
+            ).removesuffix(")")
+    for token, expr in queries.items():
         for variable, value in (
             ("${service:regex}", "api"),
             ("$project", "review"),
@@ -128,6 +137,7 @@ def render_promtool_cases():
             ("${env:regex}", "test"),
             ("$service", "api"),
             ("$__rate_interval", "2m"),
+            ("${__range_s}", "600"),
         ):
             expr = expr.replace(variable, value)
         template = template.replace(f"expr: {token}", f"expr: {json.dumps(expr)}")

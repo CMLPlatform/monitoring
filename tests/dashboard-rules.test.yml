@@ -102,7 +102,7 @@ tests:
       - series: 'probe_success{job="blackbox",project="review",env="test",instance="failing"}'
         values: '0+0x10'
       - series: 'up{job="blackbox",project="review",env="test",instance="failed-scrape"}'
-        values: '1+0x9 0'
+        values: '1+0x9 0+0x35'
       - series: 'probe_success{job="blackbox",project="review",env="test",instance="failed-scrape"}'
         values: '1+0x9 stale'
       - series: 'up{job="blackbox",project="review",env="test",instance="missing"}'
@@ -111,6 +111,10 @@ tests:
         values: '1+0x10'
       - series: 'probe_success{job="blackbox",project="review",env="test",instance="stale"}'
         values: '1+0x4 _ _ _ _ _ _'
+      - series: 'up{job="blackbox",project="review",env="test",instance="removed"}'
+        values: '1+0x9 stale'
+      - series: 'probe_success{job="blackbox",project="review",env="test",instance="removed"}'
+        values: '1+0x9 stale'
       - series: 'up{job="blackbox",project="review",env="prod",instance="other-environment"}'
         values: '1+0x10'
     promql_expr_test:
@@ -127,3 +131,47 @@ tests:
             value: 2
           - labels: '{job="blackbox",project="review",env="test",instance="stale"}'
             value: 2
+      - expr: PROBE_AGE
+        eval_time: 5m
+        exp_samples:
+          - labels: '{job="blackbox",project="review",env="test",instance="passing"}'
+            value: 0
+          - labels: '{job="blackbox",project="review",env="test",instance="failing"}'
+            value: 0
+          - labels: '{job="blackbox",project="review",env="test",instance="failed-scrape"}'
+            value: 30
+          - labels: '{job="blackbox",project="review",env="test",instance="stale"}'
+            value: 180
+      - expr: PROBE_AGE
+        eval_time: 19m45s
+        exp_samples: []
+  - name: project and environment options include data from earlier in the incident
+    interval: 30s
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{project="review",env="staging",job="api"}'
+        values: '1 2 stale'
+      - series: 'up{job="blackbox",project="review",env="test",instance="probe"}'
+        values: '1 0 stale'
+      - series: 'up{job="blackbox",project="probe-only",env="prod",instance="probe"}'
+        values: '1 1 stale'
+    promql_expr_test:
+      - expr: PROJECT_OPTIONS
+        eval_time: 10m
+        exp_samples:
+          - labels: '{project="review"}'
+            value: 1
+          - labels: '{project="probe-only"}'
+            value: 1
+      - expr: ENV_OPTIONS
+        eval_time: 10m
+        exp_samples:
+          - labels: '{env="staging"}'
+            value: 1
+          - labels: '{env="test"}'
+            value: 1
+      - expr: PROJECT_OPTIONS
+        eval_time: 11m
+        exp_samples: []
+      - expr: ENV_OPTIONS
+        eval_time: 11m
+        exp_samples: []
