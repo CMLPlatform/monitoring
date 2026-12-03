@@ -22,7 +22,7 @@ of them.
   | File | What it is |
   | --- | --- |
   | `deploy/alloy/config.alloy` | The agent config: container logs, host metrics, cAdvisor, optional GPU |
-  | `deploy/alloy/projects.alloy` | Rendered from `stacks`: which Compose project reports as which project/env |
+  | `deploy/alloy/projects.alloy` | Rendered from `stacks`: project identity and whether to collect container logs |
   | `compose.telemetry.yml` | The Alloy agent and its Docker socket proxy |
   | `compose.telemetry.gpu.yml` | Opt-in overlay: `nvidia_gpu_exporter`, discovered automatically (only with `gpu=true`) |
   | `telemetry-host.env.example` | The agent's non-secret `.env` variables |
@@ -34,10 +34,14 @@ Both layers ask for `project` and `env` (the labels `bootstrap.sh` takes, so
 the same `[a-z0-9][a-z0-9-]*`) and the hub's OTLP endpoint. The project layer
 adds an optional contact address. For the host layer, `project` and `env` name
 the machine's owner, whose labels host-level series carry, and it adds `gpu`
-and `stacks`: every Compose project on the machine as
-`compose-project=project/env`, space separated. Each Compose project must appear only once. The agent ships no container of
-a Compose project `stacks` does not name. `just overlay-check` renders both
-layers and compares each vendored file with its source here.
+and `stacks`, a space-separated list of `compose-project=project/env` mappings.
+List each Compose project once. The agent skips containers from unlisted Compose
+projects. By default, listed stacks ship container
+metrics and stdout logs. Append `:metrics-only` to a mapping to skip that stack's
+logs, for example `worker=example-worker/staging:metrics-only`. This setting
+doesn't affect telemetry an application sends directly to the hub.
+`just overlay-check` renders both layers and compares each vendored file with its
+source here.
 
 [ADR 0003](../docs/adr/0003-spoke-files-as-copier-overlay.md) says why there
 are two layers and why an app's own telemetry goes straight to the hub.

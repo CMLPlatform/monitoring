@@ -68,8 +68,10 @@ has_lines "$out/.copier-answers.cml.yml" "_src_path: $work/src" "layer: project"
 # ------------------------------------------------------------------------ host layer
 for gpu in true false; do
     out="$out_root/host-$gpu"
+    stacks='demo-app=demo-app/prod other_stack=other/staging'
+    if [[ "$gpu" == false ]]; then stacks+=:metrics-only; fi
     "${copier[@]}" copy --quiet --defaults "${host_answers[@]}" --data project=demo-app \
-        --data gpu="$gpu" --data 'otlp_endpoint=https://[2001:db8::1]:4318/base' --data "stacks=demo-app=demo-app/prod other_stack=other/staging" \
+        --data gpu="$gpu" --data 'otlp_endpoint=https://[2001:db8::1]:4318/base' --data "stacks=$stacks" \
         "$work/src" "$out"
     vendored=(compose.telemetry.yml deploy/alloy/config.alloy)
     [[ "$gpu" == false ]] || vendored+=(compose.telemetry.gpu.yml)
@@ -80,12 +82,17 @@ for gpu in true false; do
     has_lines "$out/telemetry-host.env.example" PROJECT=demo-app ENVIRONMENT=prod OTLP_AUTH_TOKEN= \
         'OTEL_EXPORTER_OTLP_ENDPOINT=https://[2001:db8::1]:4318/base' "GPU_METRICS=$gpu_metrics"
     has_lines "$out/.copier-answers.cml-host.yml" "layer: host"
-    # Each stack maps in both relabel components: two rules match its Compose project.
-    for want in 'regex         = "other_stack"/4' 'replacement   = "other"/2' 'replacement   = "staging"/2'; do
-        [[ "$(grep -cF "${want%/*}" "$out/deploy/alloy/projects.alloy")" == "${want##*/}" ]] ||
-            fail "projects.alloy does not have ${want##*/} of: ${want%/*}"
-    done
+    config="$out/deploy/alloy/projects.alloy"
+    has_lines "$out/.copier-answers.cml-host.yml" "stacks: $stacks"
+    sed '/^prometheus.relabel /,$d' "$config" >"$work/logs-$gpu"
+    sed -n '/^prometheus.relabel /,$p' "$config" >"$work/metrics-$gpu"
+    has_lines "$work/logs-$gpu" $'\t\treplacement   = "demo-app"'
+    has_lines "$work/metrics-$gpu" $'\t\treplacement   = "other"' $'\t\treplacement   = "staging"'
 done
+has_lines "$work/logs-true" $'\t\treplacement   = "other"'
+[[ "$(sed -n '/regex.*= "other_stack"/{n;p;}' "$work/logs-false")" == $'\t\taction        = "drop"' ]] ||
+    fail 'the metrics-only stack must be dropped from Docker log discovery'
+cmp -s "$work/metrics-true" "$work/metrics-false" || fail 'metrics-only changed the container metrics mappings'
 
 # ---------------------------------------------------------------------- bad answers
 refuse() {
@@ -110,6 +117,9 @@ done
 refuse "stacks='Bad=x/y'" "${host_answers[@]}" --data project=demo --data stacks=Bad=x/y
 refuse "stacks with a trailing newline" "${host_answers[@]}" --data project=demo --data $'stacks=demo=demo/prod\n'
 refuse "duplicate Compose projects" "${host_answers[@]}" --data project=demo --data "stacks=app=one/prod app=two/prod"
+refuse "duplicate Compose project with a suffix" "${host_answers[@]}" --data project=demo --data "stacks=app=one/prod app=two/prod:metrics-only"
+refuse "unknown stack suffix" "${host_answers[@]}" --data project=demo --data stacks=demo=demo/prod:no-logs
+refuse "empty stack suffix" "${host_answers[@]}" --data project=demo --data stacks=demo=demo/prod:
 refuse "stacks='demo=demo'" "${host_answers[@]}" --data project=demo --data stacks=demo=demo
 # One answers file per layer, or the two overwrite each other's answers.
 refuse "the host layer in .copier-answers.cml.yml" --data layer=host --data project=demo
@@ -164,8 +174,9 @@ fixture_git "$out" commit --quiet -m 'test: update project layer'
 "${copier[@]}" update --quiet --defaults --vcs-ref=v0.0.2 \
     --answers-file .copier-answers.cml-host.yml --data gpu=false \
     --data project=next-owner --data env=staging \
-    --data 'stacks=demo-app=demo-app/prod other_stack=other/staging' "$out"
+    --data 'stacks=demo-app=demo-app/prod other_stack=other/staging:metrics-only' "$out"
 has_lines "$out/deploy/alloy/config.alloy" '// Updated host template'
+has_lines "$out/.copier-answers.cml-host.yml" 'stacks: demo-app=demo-app/prod other_stack=other/staging:metrics-only'
 has_lines "$out/telemetry-host.env.example" GPU_METRICS= PROJECT=next-owner ENVIRONMENT=staging
 has_lines "$out/telemetry.env.example" 'OTEL_RESOURCE_ATTRIBUTES=project=demo-app,env=staging'
 cmp -s "$work/live-env" "$out/.env" || fail 'owner update changed the private live environment'
