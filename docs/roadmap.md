@@ -8,9 +8,6 @@ that someone received an alert.
 
 ## Now
 
-- **Publish v0.6.0.** The versioned spoke overlays and hub template update
-  are merged. Publish the signed release tag before the shared-host pilot.
-  [Release PR #96](https://github.com/CMLPlatform/monitoring/pull/96)
 - **Start independent uptime collection.** Run the probe outside the hub’s
   failure domain and back up its evidence directory separately. Count failed
   observations and unknown intervals separately from successful probes.
