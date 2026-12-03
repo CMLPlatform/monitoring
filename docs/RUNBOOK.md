@@ -17,9 +17,14 @@ the ingest panel is a backup/restore drill.
 2. Find the affected project and environment in **Ingest by Project**.
    Open **Service Health**, then select the service. Keep the incident time
    range while comparing request rate, errors and latency.
+   Check **Outside-in Probes** for HTTP probe status and sample age. A target
+   with no recent result is not a failed probe. An empty table means the live
+   Prometheus has no matching scrape target.
 3. Open **Logs** with the same project, environment and service. Expand an
    error or warning. Follow its `trace_id` link into Tempo when one exists.
    A log without a trace ID cannot open a correlated trace.
+   Operators can use **Search project traces** to search Tempo in Explore
+   without a trace ID. The link carries the project, environment and time range.
 4. After a repair, check fresh telemetry and current scrape status. Confirm
    the error rate falls with observed traffic and the alert resolves.
    An old healthy chart or an empty error panel does not prove recovery.
@@ -349,7 +354,12 @@ tofu apply
   the admin password. Set `GRAFANA_JWT_AUTH=true`,
   `CF_ACCESS_TEAM_DOMAIN=<team>`, and `CF_ACCESS_AUD` (from
   `tofu output -raw grafana_access_aud`) in `.env`. Grafana then verifies
-  the Access JWT, and each address signs in as itself with the Viewer role.
+  the Access JWT. New accounts start as Viewer. After an operator signs in,
+  a Grafana admin can change that account's organization role to Editor to
+  enable Explore. That role also allows dashboard editing. Grafana preserves
+  manual role assignments on later logins. Verify Explore works for the
+  operator and stays unavailable to a Viewer. Viewer can still query data
+  sources in the same organization.
   The aud pin is required. The JWK set is team-wide, so without it a token
   minted for any other Access app in the team would be accepted here.
 - **Adding a hostname:** add an `ingress` entry pointing at the service's

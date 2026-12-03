@@ -17,6 +17,14 @@
       "targetBlank": false
     },
     {
+      "title": "Search project traces",
+      "type": "link",
+      "icon": "external link",
+      "url": "/explore?schemaVersion=1&orgId=${__org.id}&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22tempo%22%2C%22type%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%7B%20resource.project%20%3D%20%5C%22${project:percentencode}%5C%22%20%26%26%20resource.env%20%3D%20%5C%22${env:percentencode}%5C%22%20%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D",
+      "tooltip": "Search Tempo for this project and environment over the selected time range. Requires Explore access.",
+      "targetBlank": false
+    },
+    {
       "asDropdown": false,
       "icon": "dashboard",
       "includeVars": true,

@@ -25,6 +25,14 @@
       "targetBlank": false
     },
     {
+      "title": "Search project traces",
+      "type": "link",
+      "icon": "external link",
+      "url": "/explore?schemaVersion=1&orgId=${__org.id}&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22tempo%22%2C%22type%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%7B%20resource.project%20%3D%20%5C%22${project:percentencode}%5C%22%20%26%26%20resource.env%20%3D%20%5C%22${env:percentencode}%5C%22%20%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D",
+      "tooltip": "Search Tempo for this project and environment over the selected time range. Requires Explore access.",
+      "targetBlank": false
+    },
+    {
       "asDropdown": false,
       "icon": "dashboard",
       "includeVars": true,
@@ -56,17 +64,18 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(http_server_request_duration_seconds_count, project)",
+        "definition": "query_result(group by (project) (present_over_time(http_server_request_duration_seconds_count[${__range_s}s]) or present_over_time(up{job=\"blackbox\"}[${__range_s}s])))",
         "query": {
-          "qryType": 1,
-          "query": "label_values(http_server_request_duration_seconds_count, project)",
+          "qryType": 3,
+          "query": "query_result(group by (project) (present_over_time(http_server_request_duration_seconds_count[${__range_s}s]) or present_over_time(up{job=\"blackbox\"}[${__range_s}s])))",
           "refId": "var"
         },
         "refresh": 2,
         "sort": 1,
         "current": {},
         "options": [],
-        "hide": 0
+        "hide": 0,
+        "regex": "/project=\"([^\"]+)\"/"
       },
       {
         "name": "env",
@@ -76,17 +85,18 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(http_server_request_duration_seconds_count{project=\"$project\"}, env)",
+        "definition": "query_result(group by (env) (present_over_time(http_server_request_duration_seconds_count{project=~\"${project:regex}\"}[${__range_s}s]) or present_over_time(up{job=\"blackbox\",project=~\"${project:regex}\"}[${__range_s}s])))",
         "query": {
-          "qryType": 1,
-          "query": "label_values(http_server_request_duration_seconds_count{project=\"$project\"}, env)",
+          "qryType": 3,
+          "query": "query_result(group by (env) (present_over_time(http_server_request_duration_seconds_count{project=~\"${project:regex}\"}[${__range_s}s]) or present_over_time(up{job=\"blackbox\",project=~\"${project:regex}\"}[${__range_s}s])))",
           "refId": "var"
         },
         "refresh": 2,
         "sort": 1,
         "current": {},
         "options": [],
-        "hide": 0
+        "hide": 0,
+        "regex": "/env=\"([^\"]+)\"/"
       },
       {
         "name": "service",
@@ -132,6 +142,136 @@
       }
     },
     {
+      "type": "table",
+      "title": "Outside-in Probes",
+      "description": "HTTP probes from the hub at the end of the selected time range. No recent data means the last result is older than 90 seconds, the scrape failed, or no result arrived. Last sample age looks back up to 15 minutes. An empty table means Prometheus has no matching scrape target. This does not show the independent evidence probe.",
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "id": 14,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "expr": "1 * (probe_success{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"} and on (project, env, instance) (up{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"} == 1) and on (project, env, instance) (time() - timestamp(probe_success{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"}) <= 90)) or on (project, env, instance) (2 + 0 * up{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"})",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "expr": "time() - ((timestamp(probe_success{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"}) or last_over_time(timestamp(probe_success{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"})[15m:15s]) >= time() - 15 * 60) and on (project, env, instance) up{job=\"blackbox\",project=~\"${project:regex}\",env=~\"${env:regex}\"})",
+          "refId": "B"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "job": true,
+              "project": true,
+              "env": true
+            },
+            "indexByName": {
+              "instance": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "tier": 3
+            },
+            "renameByName": {
+              "instance": "Endpoint",
+              "Value #A": "Status",
+              "Value #B": "Last sample age",
+              "tier": "Tier"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No recent data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Failing",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "Passing",
+                        "color": "green",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "No recent data",
+                        "color": "orange",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last sample age"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
       "id": 13,
       "type": "stat",
       "title": "Newest Metric Age",
@@ -140,7 +280,7 @@
         "h": 4,
         "w": 24,
         "x": 0,
-        "y": 4
+        "y": 10
       },
       "datasource": {
         "type": "prometheus",
@@ -215,7 +355,7 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 8
+        "y": 14
       },
       "id": 7,
       "datasource": {
@@ -284,7 +424,7 @@
         "h": 4,
         "w": 4,
         "x": 4,
-        "y": 8
+        "y": 14
       },
       "id": 8,
       "datasource": {
@@ -362,7 +502,7 @@
         "h": 4,
         "w": 4,
         "x": 8,
-        "y": 8
+        "y": 14
       },
       "id": 9,
       "datasource": {
@@ -439,7 +579,7 @@
         "h": 4,
         "w": 4,
         "x": 12,
-        "y": 8
+        "y": 14
       },
       "id": 10,
       "datasource": {
@@ -516,7 +656,7 @@
         "h": 4,
         "w": 4,
         "x": 16,
-        "y": 8
+        "y": 14
       },
       "id": 11,
       "datasource": {
@@ -595,7 +735,7 @@
         "h": 4,
         "w": 4,
         "x": 20,
-        "y": 8
+        "y": 14
       },
       "id": 12,
       "datasource": {
@@ -672,7 +812,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 12
+        "y": 18
       },
       "id": 1,
       "datasource": {
@@ -705,7 +845,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 12
+        "y": 18
       },
       "id": 2,
       "datasource": {
@@ -752,7 +892,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 20
+        "y": 26
       },
       "id": 3,
       "datasource": {
@@ -798,7 +938,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 20
+        "y": 26
       },
       "id": 4,
       "datasource": {
@@ -831,7 +971,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 28
+        "y": 34
       },
       "id": 6,
       "datasource": {
@@ -868,7 +1008,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 42
       },
       "id": 5,
       "datasource": {
