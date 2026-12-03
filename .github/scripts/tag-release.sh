@@ -39,8 +39,7 @@ current=$("$(dirname "$0")/review-stamp.sh" "$sha") || {
   # A stamp squash-merged onto a main that moved meanwhile carries the other change in its
   # own commit, so a diff from it would show nothing.
   if [[ $(git show "$since:.github/release-review") != "$("$(dirname "$0")/review-stamp.sh" "$since")" ]]; then
-    prev=$(git describe --tags --abbrev=0 --match 'v*' "$sha" 2>/dev/null) || prev=
-    echo "the stamp commit $since also holds changes the review did not see: review the whole release${prev:+ (git diff $prev $sha)} again, then run just review-stamp and merge it" >&2
+    echo "the stamp commit $since also holds changes the review did not see: review the whole release against the last published version, then run just review-stamp and merge it" >&2
     exit 1
   fi
   echo "main changed after the release review: review git diff $since $sha, then run just review-stamp and merge it" >&2

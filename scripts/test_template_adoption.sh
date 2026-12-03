@@ -4,10 +4,16 @@ set -eu
 d=$(mktemp -d "${TMPDIR:-/tmp}/monitoring-adoption.XXXXXX")
 trap 'rm -rf "$d"' EXIT
 for file in .env .env.prod infra/terraform.tfstate infra/private.tfvars backups/local.tar.gz example.local.yml; do
-    git check-ignore -q -- "$file"
+    git check-ignore -q --no-index -- "$file"
 done
-! git check-ignore -q -- .env.example || exit 1
-! git check-ignore -q -- infra/terraform.tfvars.example || exit 1
+for file in .env.example infra/terraform.tfvars.example; do
+    status=0
+    git check-ignore -q --no-index -- "$file" || status=$?
+    if [ "$status" -ne 1 ]; then
+        printf 'expected %s to be visible to Git (check-ignore exit %s)\n' "$file" "$status" >&2
+        exit 1
+    fi
+done
 
 env -u COMPOSE_FILE docker compose --env-file .env.example config --services | sort >"$d/default"
 docker compose --env-file .env.example -f compose.yml config --services | sort >"$d/hub"
