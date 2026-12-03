@@ -6,7 +6,13 @@ Notable changes to this stack. Format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### Upgrade
+
+- Hub operators upgrading from direct Grafana delivery must set both `ALERT_WEBHOOK_URL`
+  and `HEARTBEAT_URL` in `.env` and run `just up`. Verify receipt at both destinations
+  before rotating the old URLs. See [alert delivery](docs/RUNBOOK.md#alert-delivery).
 
 - Spokes that vendored the templates by `curl` move to the CML overlay, one layer at a time:
   - In each project repo, the project layer:
@@ -25,12 +31,23 @@ Notable changes to this stack. Format follows
 
 ### Added
 
-- Weekly pull requests update the hub from the shared project template.
-  The release workflow checks tag signatures against the keys in `.github/allowed_signers`.
-- `just release X.Y.Z` cuts `[Unreleased]` into a release commit. Run it again on `main` once
-  that commit merges, and it signs and pushes the `vX.Y.Z` tag.
+- Follow an alert into the affected project's metrics, logs, traces and runbook without
+  losing its time range. See the [incident workflow](docs/RUNBOOK.md#incident-workflow).
+- Keep [independent daily uptime reports](docs/UPTIME-EVIDENCE.md) beyond Prometheus's
+  retention window. Reports keep successful, failed and unobserved slots separate.
+- Run a [backup and restore drill](docs/RUNBOOK.md#verification-commands) against a
+  disposable copy of the stack.
+
+- The hub uses v0.19.0 of the shared project template and checks weekly for
+  updates. See [updating the hub template](docs/RUNBOOK.md#updating-the-hub-template).
+- `just release X.Y.Z` cuts `[Unreleased]` into a release commit. Before merging,
+  record the reviewed tree with `just review-stamp`. Once the release commit and
+  stamp are on `main`, rerun the release command to sign and push the tag.
+  The release workflow checks the signature against the keys in
+  `.github/allowed_signers`. See [cutting a release](docs/RUNBOOK.md#cutting-a-release).
 - A commit-msg hook refuses a commit without a `Signed-off-by` line: commit with `git commit -s`.
-- `just down` and `just logs` are back, as `docker compose down` and `docker compose logs -f`.
+- `just down` removes the stack and containers from dropped Compose overlays.
+  `just logs` follows the stack logs.
 
 - The CML overlay: two Copier templates in `copier.yml`, picked by `layer`, each with its own
   answers file. The project layer (`.copier-answers.cml.yml`) vendors `run_scheduled.sh` and
@@ -43,6 +60,12 @@ Notable changes to this stack. Format follows
   validates each rendered agent config with the pinned Alloy.
 
 ### Fixed
+
+- Route Grafana alerts and the dead-man's-switch heartbeat through an internal relay.
+  Destination credentials stay outside Grafana, and Watchdog stops sending when
+  notification delivery or the Grafana scrape fails.
+- Report the latest LCP paint and the largest CLS session in the browser RUM snippet.
+  The snippet omits raw error messages, stacks, referrers and browser authorization.
 
 - Require Copier 9.19.1, matching the version used to validate both layers and tagged updates.
 - Reject newline-bearing project, environment and stack answers before rendering environment files.
@@ -483,7 +506,8 @@ Initial stack: OTel Collector → Loki / Tempo / Prometheus → Grafana wired
 for cross-signal correlation, exposed via Cloudflare Tunnel, with RELab
 dashboards.
 
-[Unreleased]: https://github.com/CMLPlatform/monitoring/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/CMLPlatform/monitoring/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/CMLPlatform/monitoring/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/CMLPlatform/monitoring/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/CMLPlatform/monitoring/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/CMLPlatform/monitoring/compare/v0.2.0...v0.3.0

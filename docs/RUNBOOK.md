@@ -62,6 +62,12 @@ For evidence beyond raw metric retention, use the
 [independent uptime reports](UPTIME-EVIDENCE.md). Their evidence directory lives
 on a second host and needs its own backup; `just backup` does not include it.
 
+Loki can still answer scrapes while refusing log writes. At 90% disk usage it
+throttles writes to its write-ahead log. If the collector retries and Loki says
+`Ingester is shutting down`, check `docker compose logs loki` for
+`disk usage exceeded threshold, throttling writes` and check free space on the
+filesystem that holds `loki_data`. Free space before retrying.
+
 Loki and Tempo cannot cap their total size, so the disk alert at 80% is the
 backstop. Two warnings fire earlier. `HostDiskFilling` means a 6-hour linear
 fit says a filesystem is full within 3 days. `PrometheusCardinalityHigh`
@@ -128,8 +134,8 @@ on the host.
   against the sender. Every project host can therefore spoof another
   project's labels.
 
-  Bearer is the only scheme the collector accepts. A sender that cannot set a
-  raw `Authorization` header ships through the host's Alloy agent instead.
+  Bearer is the only scheme the collector accepts. The host Alloy agent does
+  not receive OTLP. Application SDKs send directly to the collector.
 - **Tunnel token:** rotate the tunnel secret in Cloudflare Zero Trust, then
   run `cd infra && tofu apply` to refresh the token data source, then read
   the new value with `tofu output -raw tunnel_token`. To rotate from code
@@ -222,7 +228,7 @@ Grafana evaluates and delivers the rules. Rules, contact points, and the
 routing tree are provisioned from `config/grafana/alerting/`, so the UI shows
 them read-only. Edit the YAML.
 
-- `ALERT_WEBHOOK_URL` receives all alerts.
+- `ALERT_WEBHOOK_URL` receives all alerts except Watchdog.
 - `HEARTBEAT_URL` receives `Watchdog` every five minutes while delivery is healthy.
   Point it at a dead man's switch that raises the alarm when pings stop.
 
@@ -245,10 +251,9 @@ cannot send a misleading recovery ping. Check the failed destination before
 trusting resumed heartbeats; a quiet channel has no new delivery attempts to prove
 its recovery.
 
-When migrating from direct delivery, run
-`docker compose up -d notification-relay grafana` to replace Grafana's old
-environment and provision the internal routes. Rotate the old destination URLs
-after the new routes deliver successfully.
+When migrating from direct delivery, set both destination URLs and run
+`just up` to apply the tunnel guards and provision the relay and Grafana routes.
+Verify that both destinations receive notifications before rotating the old URLs.
 
 After changing either variable, run
 `docker compose up -d notification-relay`. A plain `restart` keeps the old environment. Compose rebuilds a container's
@@ -424,8 +429,8 @@ See the appendix of [ADR 0001](adr/0001-observability-stack.md) for detailed con
 
 ## Cutting a release
 
-`bootstrap.sh` uses `git describe --tags --abbrev=0` to select a reachable Git
-tag for a new spoke. It can select that tag before a GitHub release exists.
+`bootstrap.sh` selects the highest stable `vX.Y.Z` tag reachable from the checkout.
+It can select that tag before a GitHub release exists.
 Restrict tag creation, updates and deletion to release maintainers with a GitHub
 tag ruleset covering every tag bootstrap can select. The tag supplies the release
 workflow and verification script, so anyone who can create a tag can change the
@@ -434,9 +439,10 @@ checks that run for it.
 1. Add the maintainer's SSH signing public key to `.github/allowed_signers` on
    `main` before the first signed release. Configure Git to sign tags with that key.
 2. Put upgrade instructions for spokes under `Upgrade` in `[Unreleased]`. On a
-   release branch, run `just release X.Y.Z` to cut the changelog. Merge the
-   release commit, update local `main` and run the same command to sign and
-   push `vX.Y.Z`. CI runs `just check`, verifies the tag signature against the
+   release branch, run `just release X.Y.Z` to cut the changelog. Review the
+   complete release diff and run `just review-stamp` on the reviewed commit.
+   Merge the release and stamp, update local `main`, then run `just release X.Y.Z`
+   to sign and push `vX.Y.Z`. CI runs `just check`, verifies the tag signature against the
    allowed keys on the default branch and publishes that version's changelog section.
 3. Deploy the hub (below). Each spoke repo then takes the tag with
    `copier update --vcs-ref=vx.y.z` and the answers file of each layer it
@@ -464,7 +470,7 @@ access to contents, pull requests and workflows. Set the environment variable
 `COPIER_UPDATE_CLIENT_ID` and the environment secret `COPIER_UPDATE_PRIVATE_KEY`.
 With the built-in token, workflow changes open an issue for a manual update.
 Other updates need GitHub Actions permission to create pull requests. See the
-[template update guide](https://github.com/simonvanlierde/project-templates/blob/v0.17.0/docs/updates.md#the-update-app).
+[template update guide](https://github.com/simonvanlierde/project-templates/blob/v0.19.0/docs/updates.md#the-update-app).
 
 ## Upgrading images
 

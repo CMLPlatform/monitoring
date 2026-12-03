@@ -5,7 +5,9 @@ import http.client
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
 from unittest.mock import patch
 
@@ -34,7 +36,7 @@ class RelayTest(unittest.TestCase):
         Destination.received = []
         Destination.status = 204
         Destination.delay = 0
-        self.destination = HTTPServer(("127.0.0.1", 0), Destination)
+        self.destination = ThreadingHTTPServer(("127.0.0.1", 0), Destination)
         self.addCleanup(self.destination.server_close)
         threading.Thread(target=self.destination.serve_forever, daemon=True).start()
         self.addCleanup(self.destination.shutdown)
@@ -111,6 +113,62 @@ class RelayTest(unittest.TestCase):
                 self.request("/alerts", headers={"Content-Length": length}), 400
             )
         self.assertEqual(Destination.received, [])
+
+    def test_slow_alert_does_not_block_health_or_heartbeat(self):
+        started = threading.Event()
+        release = threading.Event()
+        original = Destination.do_POST
+
+        def delayed(handler):
+            if handler.path.startswith("/topic"):
+                started.set()
+                release.wait(timeout=3)
+            original(handler)
+
+        with (
+            patch.object(Destination, "do_POST", delayed),
+            ThreadPoolExecutor() as pool,
+        ):
+            alert = pool.submit(self.request, "/alerts")
+            try:
+                self.assertTrue(started.wait(timeout=2))
+                with closing(
+                    http.client.HTTPConnection(
+                        "127.0.0.1", self.server.server_port, timeout=1
+                    )
+                ) as conn:
+                    conn.request("GET", "/health")
+                    self.assertEqual(conn.getresponse().status, 204)
+                self.assertEqual(self.request("/heartbeat"), 204)
+            finally:
+                release.set()
+            self.assertEqual(alert.result(timeout=2), 204)
+
+    def test_short_burst_waits_for_a_worker(self):
+        full = threading.Barrier(5)
+        release = threading.Event()
+        original = Destination.do_POST
+
+        def delayed(handler):
+            if handler.path.startswith("/topic"):
+                full.wait(timeout=2)
+                release.wait(timeout=2)
+            original(handler)
+
+        with (
+            patch.object(Destination, "do_POST", delayed),
+            ThreadPoolExecutor() as pool,
+        ):
+            alerts = [pool.submit(self.request, "/alerts") for _ in range(4)]
+            try:
+                full.wait(timeout=2)
+                heartbeat = pool.submit(self.request, "/heartbeat")
+                with self.assertRaises(TimeoutError):
+                    heartbeat.result(timeout=0.15)
+            finally:
+                release.set()
+            self.assertEqual(heartbeat.result(timeout=2), 204)
+            self.assertEqual([alert.result(timeout=2) for alert in alerts], [204] * 4)
 
     def test_upstream_timeout_is_generic_failure(self):
         Destination.delay = 0.15

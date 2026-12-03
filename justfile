@@ -10,7 +10,7 @@ import 'just/docker.just'
 default:
     @just --list
 
-# The stack checks CI runs, including the monitoring checks in just/local.just.
+# Run local stack checks. GitHub Actions also runs jobs that are not part of this recipe.
 check:
     @just docker-check
     @just local-check
@@ -40,7 +40,7 @@ release version:
         exit 0
     fi
     if grep "^## \[$version\] - " CHANGELOG.md >/dev/null; then
-        echo "Merge the release commit to main, then run: just release $version"
+        echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
         exit 0
     fi
     prev=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)
@@ -57,7 +57,13 @@ release version:
     cp "$tmp" CHANGELOG.md
     git add CHANGELOG.md
     git commit -s -m "chore: release $version" -- CHANGELOG.md
-    echo "Merge this commit to main, then run: just release $version"
+    echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
+
+# Record that the release review covered every file in HEAD. Run it after the last review pass is clean and merge it: the tag step refuses a main that changed since.
+review-stamp:
+    .github/scripts/review-stamp.sh >.github/release-review
+    git add .github/release-review
+    if git diff --cached --quiet -- .github/release-review; then echo "The release review stamp already matches HEAD: nothing to commit"; else git commit -s -m "chore: record the release review" -- .github/release-review; fi
 
 # Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass and one approval) and the v* tags. Turn on secret scanning with push protection, private vulnerability reporting, CodeQL default setup and Dependabot alerts. Create the `copier-update` environment, used from `main` only. Safe to rerun.
 repo-settings:

@@ -2,9 +2,9 @@
 shellcheck := "koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d"
 shfmt := "mvdan/shfmt:v3.12.0@sha256:307d265ffd25ce832899ae17c93ed5062fc3375c514bba8f52cbf52792735c4d"
 
-# Stop it and remove the containers.
+# Stop it and remove the containers, including those of a Compose file dropped from COMPOSE_FILE.
 down:
-    docker compose down
+    docker compose down --remove-orphans
 
 # Follow the service logs.
 logs:
@@ -24,14 +24,14 @@ _shell-files:
 
 # Needs Docker. The linters run from the pinned images above.
 
-# Validate compose.yaml, then shellcheck and shfmt-check every shell script.
+# Validate the core Compose file, then shellcheck and shfmt-check every shell script.
 docker-check:
     #!/usr/bin/env bash
     set -euo pipefail
     # Outside a git repo the file list would be empty and the lint would pass.
     git rev-parse --git-dir >/dev/null
     # CI has no .env, and a `${VAR:?}` in a Compose file fails without it: check with the example values.
-    docker compose --env-file .env.example -f compose.yaml config -q
+    docker compose --env-file .env.example -f compose.yml config -q
     files=()
     while IFS= read -r -d '' f; do files+=("$f"); done < <("{{just_executable()}}" --quiet _shell-files)
     if [ ${#files[@]} -gt 0 ]; then

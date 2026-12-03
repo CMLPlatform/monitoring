@@ -3,7 +3,8 @@
 import base64
 import http.client
 import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import BoundedSemaphore
 from urllib.parse import quote, unquote, urlsplit
 
 MAX_BODY = 1024 * 1024
@@ -27,12 +28,33 @@ def validate_target(url):
         raise ValueError("invalid notification destination") from None
 
 
-class RelayServer(HTTPServer):
+class RelayServer(ThreadingHTTPServer):
     """Keep destinations outside Grafana's environment and contact point store."""
+
+    request_queue_size = 8
 
     def __init__(self, address, targets):
         self.targets = targets
+        # Leave room under the container PID limit for the health probe.
+        self.workers = BoundedSemaphore(4)
         super().__init__(address, Handler)
+
+    def process_request(self, request, client_address):
+        # Absorb a short burst without turning a healthy provider into a delivery failure.
+        if not self.workers.acquire(timeout=1):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.workers.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.workers.release()
 
     def handle_error(self, request, client_address):
         # Tracebacks from HTTP libraries may contain credential-bearing URLs.

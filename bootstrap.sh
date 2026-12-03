@@ -47,8 +47,10 @@ out_dir="${BOOTSTRAP_OUT_DIR:-config/grafana/alerting}"
 if [[ -z "${BOOTSTRAP_OUT_DIR:-}" ]]; then
     # Pinned tag, no fallback to a branch: two projects must never vendor two
     # different configs under the same name.
-    tag="$(git -C "$root" describe --tags --abbrev=0 2>/dev/null)" \
-        || { echo "error: no release tag to pin the overlay to; tag a release first" >&2; exit 1; }
+    tag="$(git -C "$root" tag --merged HEAD --sort=-version:refname |
+        awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found=1 }')"
+    [[ -n "$tag" ]] \
+        || { echo "error: no stable vX.Y.Z tag to pin the overlay to; tag a release first" >&2; exit 1; }
     git -C "$root" rev-parse -q --verify "${tag}:copier.yml" >/dev/null \
         || { echo "error: tag ${tag} predates the CML overlay (copier.yml); tag a new release before onboarding" >&2; exit 1; }
 fi
@@ -172,8 +174,10 @@ Then, where the host layer lives, include the overlay and bring it up:
 For an NVIDIA host, answer gpu=true when copying the host layer, then run:
   docker compose -f compose.yml -f compose.telemetry.yml -f compose.telemetry.gpu.yml up -d
 GPU_METRICS=1 alone does not include the GPU file.
+If the agent already runs, restart Alloy using the same Compose files so it
+loads the new stack mapping. See templates/README.md#apply-an-update-on-the-host.
 
 Verify from the monitoring host, within ~2 minutes:
   count(telemetry_datapoints_total{project="${project}",env="${env_name}"})  -> non-zero
-  count(container_start_time_seconds{project="${project}",name!=""})  -> one per container
+  count(container_start_time_seconds{project="${project}",env="${env_name}",name!=""})  -> one per container
 SUMMARY

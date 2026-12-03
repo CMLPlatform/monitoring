@@ -54,12 +54,12 @@ has_lines() {
 # --------------------------------------------------------------------- project layer
 out="$out_root/project"
 "${copier[@]}" copy --quiet --defaults --data project=demo-app --data env=staging \
-    --data contact=ops@example.org "$work/src" "$out"
+    --data contact=ops@example.org --data otlp_endpoint=https://ingest.example.org:4318/base "$work/src" "$out"
 expected=(scripts/run_scheduled.sh telemetry.env.example .copier-answers.cml.yml)
 check_files "$out" project scripts/run_scheduled.sh
 [[ -x "$out/scripts/run_scheduled.sh" ]] || fail "run_scheduled.sh lost its executable bit"
 has_lines "$out/telemetry.env.example" PROJECT=demo-app ENVIRONMENT=staging OTLP_AUTH_TOKEN= \
-    OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+    OTEL_EXPORTER_OTLP_ENDPOINT=https://ingest.example.org:4318/base OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
     "OTEL_EXPORTER_OTLP_HEADERS=\"Authorization=Bearer \${OTLP_AUTH_TOKEN}\"" \
     "OTEL_RESOURCE_ATTRIBUTES=project=demo-app,env=staging" \
     "# Questions about this project's telemetry: ops@example.org"
@@ -69,7 +69,7 @@ has_lines "$out/.copier-answers.cml.yml" "_src_path: $work/src" "layer: project"
 for gpu in true false; do
     out="$out_root/host-$gpu"
     "${copier[@]}" copy --quiet --defaults "${host_answers[@]}" --data project=demo-app \
-        --data gpu="$gpu" --data "stacks=demo-app=demo-app/prod other_stack=other/staging" \
+        --data gpu="$gpu" --data 'otlp_endpoint=https://[2001:db8::1]:4318/base' --data "stacks=demo-app=demo-app/prod other_stack=other/staging" \
         "$work/src" "$out"
     vendored=(compose.telemetry.yml deploy/alloy/config.alloy)
     [[ "$gpu" == false ]] || vendored+=(compose.telemetry.gpu.yml)
@@ -78,7 +78,7 @@ for gpu in true false; do
     gpu_metrics=""
     [[ "$gpu" == false ]] || gpu_metrics=1
     has_lines "$out/telemetry-host.env.example" PROJECT=demo-app ENVIRONMENT=prod OTLP_AUTH_TOKEN= \
-        "GPU_METRICS=$gpu_metrics"
+        'OTEL_EXPORTER_OTLP_ENDPOINT=https://[2001:db8::1]:4318/base' "GPU_METRICS=$gpu_metrics"
     has_lines "$out/.copier-answers.cml-host.yml" "layer: host"
     # Each stack maps in both relabel components: two rules match its Compose project.
     for want in 'regex         = "other_stack"/4' 'replacement   = "other"/2' 'replacement   = "staging"/2'; do
@@ -99,6 +99,13 @@ refuse() {
 for bad in Demo -demo "demo app" $'demo\n' $'demo\r\n'; do
     refuse "project='$bad'" --data project="$bad"
     refuse "env='$bad'" --data project=demo --data env="$bad"
+done
+for bad in https:// 'https://example.org:abc' 'https://example.org/path?mode=demo' 'https://?mode=demo' 'https://#demo' 'https://:4318' $'https://example.org\nVALUE=example' $'https://example.org\r' 'https://example.org/ bad'; do
+    refuse "invalid project endpoint" --data project=demo --data otlp_endpoint="$bad"
+    refuse "invalid host endpoint" "${host_answers[@]}" --data project=demo --data otlp_endpoint="$bad"
+done
+for bad in $'ops@example.org\nVALUE=example' $'ops@example.org\r'; do
+    refuse "multiline contact" --data project=demo --data contact="$bad"
 done
 refuse "stacks='Bad=x/y'" "${host_answers[@]}" --data project=demo --data stacks=Bad=x/y
 refuse "stacks with a trailing newline" "${host_answers[@]}" --data project=demo --data $'stacks=demo=demo/prod\n'
@@ -175,5 +182,18 @@ for answers in .copier-answers.cml.yml .copier-answers.cml-host.yml; do
 done
 [[ -z "$(fixture_git "$out" status --porcelain)" ]] || fail 'repeated update changed the application'
 echo 'overlay ok: tagged updates preserve both layers and base answers'
+
+# Bootstrap may only print a tag covered by the stable release contract.
+mkdir -p "$work/src/config/grafana/alerting" "$work/src/templates/alerting" "$work/bin"
+cp "$root/bootstrap.sh" "$work/src/"
+cp "$root/templates/alerting/projects.yaml.tmpl" "$work/src/templates/alerting/"
+printf '#!/bin/sh\nexit 1\n' >"$work/bin/docker"
+chmod +x "$work/bin/docker"
+fixture_git "$work/src" commit --quiet --allow-empty -m 'test: unreleased overlay'
+fixture_git "$work/src" tag v0.1.0-rc.1
+fixture_git "$work/src" tag preview
+env -i PATH="$work/bin:$PATH" "$work/src/bootstrap.sh" demo prod >"$work/bootstrap-output"
+grep -qF 'Apply the CML overlay (pinned at v0.0.2)' "$work/bootstrap-output" ||
+    fail 'bootstrap did not pin the latest stable overlay'
 
 echo "overlay ok: both layers match templates/spoke/"

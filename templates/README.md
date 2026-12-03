@@ -84,6 +84,9 @@ stack's own alert rules. `web/` is a snippet pasted into a page, not vendored.
    `GPU_METRICS=1` alone does not include that file. Check that the exporter is
    running with `docker compose -f compose.yml -f compose.telemetry.yml -f compose.telemetry.gpu.yml ps`.
 
+   If Alloy already runs, [restart it with the same Compose files](#apply-an-update-on-the-host)
+   so it loads the new stack mapping.
+
 5. Verify from the monitoring host (see below).
 
 ## Pass settings to the application
@@ -315,15 +318,14 @@ project/environment (`watchdog`, which reports the other scheduled jobs), so
 
 ```promql
 count(telemetry_datapoints_total{project="<project>",env="<env>"})  # non-zero within ~2 min
-count(container_start_time_seconds{project="<project>",name!=""})  # one per container
-count({job="<service.name>"})                                      # app's own SDK metrics
+count(container_start_time_seconds{project="<project>",env="<env>",name!=""})  # one per container
+count({job="<service.name>",project="<project>",env="<env>"})                    # app's own SDK metrics
 ```
 
 For an NVIDIA host, also query `count({__name__=~"nvidia_smi_.+",project="<owner>",env="<env>"})`.
 Expect non-zero after the first scrape. A running Alloy agent alone does not prove
 that the GPU exporter is running.
 
-If the first is still zero after five minutes, `ProjectTelemetrySilent`
-will say so: it fires after 15 minutes without data, or about 20 minutes
-after the last sample once a project has sent any, because `absent()` needs
-the series to go stale first.
+If one of these signals is missing, verify it directly. `ProjectTelemetrySilent`
+fires only when all telemetry is missing for the project and environment.
+It waits 15 minutes, plus the time for the last sample to go stale.
