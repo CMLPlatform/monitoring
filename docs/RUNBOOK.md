@@ -439,9 +439,10 @@ checks that run for it.
 1. Add the maintainer's SSH signing public key to `.github/allowed_signers` on
    `main` before the first signed release. Configure Git to sign tags with that key.
 2. Put upgrade instructions for spokes under `Upgrade` in `[Unreleased]`. On a
-   release branch, run `just release X.Y.Z` to cut the changelog. Merge the
-   release commit, update local `main` and run the same command to sign and
-   push `vX.Y.Z`. CI runs `just check`, verifies the tag signature against the
+   release branch, run `just release X.Y.Z` to cut the changelog. Review the
+   complete release diff and run `just review-stamp` on the reviewed commit.
+   Merge the release and stamp, update local `main`, then run `just release X.Y.Z`
+   to sign and push `vX.Y.Z`. CI runs `just check`, verifies the tag signature against the
    allowed keys on the default branch and publishes that version's changelog section.
 3. Deploy the hub (below). Each spoke repo then takes the tag with
    `copier update --vcs-ref=vx.y.z` and the answers file of each layer it
@@ -469,7 +470,7 @@ access to contents, pull requests and workflows. Set the environment variable
 `COPIER_UPDATE_CLIENT_ID` and the environment secret `COPIER_UPDATE_PRIVATE_KEY`.
 With the built-in token, workflow changes open an issue for a manual update.
 Other updates need GitHub Actions permission to create pull requests. See the
-[template update guide](https://github.com/simonvanlierde/project-templates/blob/v0.17.0/docs/updates.md#the-update-app).
+[template update guide](https://github.com/simonvanlierde/project-templates/blob/v0.19.0/docs/updates.md#the-update-app).
 
 ## Upgrading images
 

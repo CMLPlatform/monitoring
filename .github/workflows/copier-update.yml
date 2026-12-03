@@ -54,7 +54,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
-          version: "0.13.6"
+          version: "0.13.9"
 
       # The template runs no Copier tasks, so there is no --trust.
       - name: Update from the newest template tag

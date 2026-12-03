@@ -1,4 +1,8 @@
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 *.local.yml
 *.local.yaml
 backups/
