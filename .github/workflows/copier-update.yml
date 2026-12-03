@@ -231,7 +231,8 @@ jobs:
         run: |-
           artifact="$RUNNER_TEMP/copier-update"
           for file in update.patch body.md; do
-            test -f "$artifact/$file" && test ! -L "$artifact/$file"
+            test -f "$artifact/$file"
+            test ! -L "$artifact/$file"
           done
           git switch -C chore/copier-update
           git apply --index "$artifact/update.patch"

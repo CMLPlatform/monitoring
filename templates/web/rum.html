@@ -10,7 +10,6 @@
   const PROJECT = window.__OTEL_PROJECT__ || "my-web-app";
   const SERVICE = window.__OTEL_SERVICE__ || PROJECT;
   const ENV = window.__OTEL_ENV__ || "prod";
-  const TOKEN = window.__OTEL_TOKEN__ || "";
 
   let isSending = false;
 
@@ -57,12 +56,9 @@
         }]
       };
 
-      const headers = { "Content-Type": "application/json" };
-      if (TOKEN) headers["Authorization"] = "Bearer " + TOKEN;
-
       fetch(ENDPOINT.replace(/\/+$/, "") + "/v1/logs", {
         method: "POST",
-        headers: headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         keepalive: true,
         referrerPolicy: "no-referrer",
@@ -145,8 +141,11 @@
       // Some browsers do not support this performance entry type.
     }
 
-    for (const event of ["pointerdown", "touchstart", "keydown", "scroll"]) {
-      window.addEventListener(event, finalizeLcp, { once: true, capture: true, passive: true });
+    function finalizeOnInput(event) {
+      if (event.isTrusted) finalizeLcp();
+    }
+    for (const event of ["keydown", "click"]) {
+      window.addEventListener(event, finalizeOnInput, { capture: true, passive: true });
     }
     document.addEventListener("visibilitychange", (event) => {
       if (document.visibilityState !== "hidden") return;

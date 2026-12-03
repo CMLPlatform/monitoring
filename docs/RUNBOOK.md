@@ -128,8 +128,8 @@ on the host.
   against the sender. Every project host can therefore spoof another
   project's labels.
 
-  Bearer is the only scheme the collector accepts. A sender that cannot set a
-  raw `Authorization` header ships through the host's Alloy agent instead.
+  Bearer is the only scheme the collector accepts. The host Alloy agent does
+  not receive OTLP. Application SDKs send directly to the collector.
 - **Tunnel token:** rotate the tunnel secret in Cloudflare Zero Trust, then
   run `cd infra && tofu apply` to refresh the token data source, then read
   the new value with `tofu output -raw tunnel_token`. To rotate from code
@@ -222,7 +222,7 @@ Grafana evaluates and delivers the rules. Rules, contact points, and the
 routing tree are provisioned from `config/grafana/alerting/`, so the UI shows
 them read-only. Edit the YAML.
 
-- `ALERT_WEBHOOK_URL` receives all alerts.
+- `ALERT_WEBHOOK_URL` receives all alerts except Watchdog.
 - `HEARTBEAT_URL` receives `Watchdog` every five minutes while delivery is healthy.
   Point it at a dead man's switch that raises the alarm when pings stop.
 
@@ -245,10 +245,9 @@ cannot send a misleading recovery ping. Check the failed destination before
 trusting resumed heartbeats; a quiet channel has no new delivery attempts to prove
 its recovery.
 
-When migrating from direct delivery, run
-`docker compose up -d notification-relay grafana` to replace Grafana's old
-environment and provision the internal routes. Rotate the old destination URLs
-after the new routes deliver successfully.
+When migrating from direct delivery, set both destination URLs and run
+`just up` to apply the tunnel guards and provision the relay and Grafana routes.
+Verify that both destinations receive notifications before rotating the old URLs.
 
 After changing either variable, run
 `docker compose up -d notification-relay`. A plain `restart` keeps the old environment. Compose rebuilds a container's
@@ -424,8 +423,8 @@ See the appendix of [ADR 0001](adr/0001-observability-stack.md) for detailed con
 
 ## Cutting a release
 
-`bootstrap.sh` uses `git describe --tags --abbrev=0` to select a reachable Git
-tag for a new spoke. It can select that tag before a GitHub release exists.
+`bootstrap.sh` selects the highest stable `vX.Y.Z` tag reachable from the checkout.
+It can select that tag before a GitHub release exists.
 Restrict tag creation, updates and deletion to release maintainers with a GitHub
 tag ruleset covering every tag bootstrap can select. The tag supplies the release
 workflow and verification script, so anyone who can create a tag can change the

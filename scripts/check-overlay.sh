@@ -100,6 +100,13 @@ for bad in Demo -demo "demo app" $'demo\n' $'demo\r\n'; do
     refuse "project='$bad'" --data project="$bad"
     refuse "env='$bad'" --data project=demo --data env="$bad"
 done
+for bad in https:// $'https://example.org\nVALUE=example' $'https://example.org\r' 'https://example.org/ bad'; do
+    refuse "invalid project endpoint" --data project=demo --data otlp_endpoint="$bad"
+    refuse "invalid host endpoint" "${host_answers[@]}" --data project=demo --data otlp_endpoint="$bad"
+done
+for bad in $'ops@example.org\nVALUE=example' $'ops@example.org\r'; do
+    refuse "multiline contact" --data project=demo --data contact="$bad"
+done
 refuse "stacks='Bad=x/y'" "${host_answers[@]}" --data project=demo --data stacks=Bad=x/y
 refuse "stacks with a trailing newline" "${host_answers[@]}" --data project=demo --data $'stacks=demo=demo/prod\n'
 refuse "duplicate Compose projects" "${host_answers[@]}" --data project=demo --data "stacks=app=one/prod app=two/prod"
@@ -175,5 +182,18 @@ for answers in .copier-answers.cml.yml .copier-answers.cml-host.yml; do
 done
 [[ -z "$(fixture_git "$out" status --porcelain)" ]] || fail 'repeated update changed the application'
 echo 'overlay ok: tagged updates preserve both layers and base answers'
+
+# Bootstrap may only print a tag covered by the stable release contract.
+mkdir -p "$work/src/config/grafana/alerting" "$work/src/templates/alerting" "$work/bin"
+cp "$root/bootstrap.sh" "$work/src/"
+cp "$root/templates/alerting/projects.yaml.tmpl" "$work/src/templates/alerting/"
+printf '#!/bin/sh\nexit 1\n' >"$work/bin/docker"
+chmod +x "$work/bin/docker"
+fixture_git "$work/src" commit --quiet --allow-empty -m 'test: unreleased overlay'
+fixture_git "$work/src" tag v0.1.0-rc.1
+fixture_git "$work/src" tag preview
+env -i PATH="$work/bin:$PATH" "$work/src/bootstrap.sh" demo prod >"$work/bootstrap-output"
+grep -qF 'Apply the CML overlay (pinned at v0.0.2)' "$work/bootstrap-output" ||
+    fail 'bootstrap did not pin the latest stable overlay'
 
 echo "overlay ok: both layers match templates/spoke/"

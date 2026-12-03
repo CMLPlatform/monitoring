@@ -45,13 +45,15 @@ otlp_endpoint:
   help: The hub's OTLP/HTTP endpoint
   default: https://otel.cml-relab.org
   validator: >-
-    {% if not otlp_endpoint.startswith('https://') %}must be an https:// URL{% endif %}
+    {% if not (otlp_endpoint | regex_search('^https://[^/\\s]+[^\\s]*\\Z')) %}must be a single-line https:// URL{% endif %}
 
 contact:
   type: str
   help: Who to ask about this project's telemetry (an email address; empty for none)
   default: ""
   when: "{{ layer == 'project' }}"
+  validator: >-
+    {% if contact | regex_search('[\\r\\n]') %}must be a single line{% endif %}
 
 gpu:
   type: bool

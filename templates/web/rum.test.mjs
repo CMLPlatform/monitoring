@@ -14,6 +14,7 @@ function browser(initialVisibility = 'visible', unsupportedCls = false, endpoint
   const document = { visibilityState: initialVisibility, addEventListener: on };
   const window = {
     __OTEL_ENDPOINT__: endpoint,
+    __OTEL_TOKEN__: 'stale-browser-setting',
     location: { origin: 'https://example.org', pathname: '/' },
     addEventListener: on,
   };
@@ -134,7 +135,7 @@ test('LCP sends only the latest candidate at first interaction', () => {
   page.deliver('largest-contentful-paint', [{ startTime: 100 }]);
   page.deliver('largest-contentful-paint', [{ startTime: 2000 }]);
   assert.deepEqual(page.values('LCP', 'duration_ms'), []);
-  page.emit('pointerdown', 2100);
+  page.emit('click', { isTrusted: true, timeStamp: 2100 });
   page.hide();
   assert.deepEqual(page.values('LCP', 'duration_ms'), [2000]);
   assert.equal(page.observers['largest-contentful-paint'].disconnected, true);
@@ -151,12 +152,16 @@ test('LCP drains queued candidates at hide and ignores later callbacks', () => {
   assert.deepEqual(page.values('LCP', 'duration_ms'), [2000]);
 });
 
-test('LCP finalises on keyboard and scroll interactions', () => {
-  for (const event of ['keydown', 'scroll', 'pointerdown', 'touchstart']) {
+test('LCP ignores scroll and synthetic input before a trusted interaction', () => {
+  for (const event of ['keydown', 'click']) {
     const page = browser();
-    page.deliver('largest-contentful-paint', [{ startTime: 100 }]);
-    page.emit(event, 200);
-    assert.deepEqual(page.values('LCP', 'duration_ms'), [100]);
+    page.deliver('largest-contentful-paint', [{ startTime: 50 }]);
+    page.emit('scroll', { isTrusted: true, timeStamp: 60 });
+    page.emit(event, { isTrusted: false, timeStamp: 70 });
+    assert.deepEqual(page.values('LCP', 'duration_ms'), []);
+    page.deliver('largest-contentful-paint', [{ startTime: 80 }]);
+    page.emit(event, { isTrusted: true, timeStamp: 90 });
+    assert.deepEqual(page.values('LCP', 'duration_ms'), [80]);
   }
 });
 
