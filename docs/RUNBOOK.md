@@ -357,12 +357,14 @@ tofu apply
   `tofu output -raw grafana_access_aud`) in `.env`. Grafana then verifies
   the Access JWT. New accounts start as Viewer. After an operator signs in,
   a Grafana admin can change that account's organization role to Editor to
-  enable Explore. Editor also lets the account edit dashboards, create and
-  delete alert rules, contact points (including webhooks to any URL Grafana
-  can reach) and notification policies, and add silences that mute critical
-  alerts. Give it to trusted operators only. Grafana preserves manual role
-  assignments on later logins, so when an operator leaves, set the account
-  back to Viewer and remove them from the Access policy. Verify Explore works for the
+  enable Explore. Editor also lets the account edit dashboards, add alert
+  rules and contact points (including webhooks to any URL Grafana can
+  reach), and add silences that mute critical alerts. The provisioned rules
+  and notification policies stay locked. Give it to trusted operators only.
+  Grafana preserves manual role assignments on later logins, so when an
+  operator leaves, set the account back to Viewer, remove them from
+  `grafana_allowed_emails` and revoke their Access session (see granting or
+  revoking Grafana access above). Verify Explore works for the
   operator and stays unavailable to a Viewer. Viewer can still query data
   sources in the same organization.
   The aud pin is required. The JWK set is team-wide, so without it a token

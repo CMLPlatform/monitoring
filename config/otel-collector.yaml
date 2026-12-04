@@ -69,6 +69,29 @@ connectors:
         description: Metric streams received.
 
 processors:
+  # project and env become Loki and Prometheus labels and are pasted into dashboard
+  # queries and links, so a value outside bootstrap.sh's [a-z0-9][a-z0-9-]* (a quote,
+  # a space) could break or rewrite them. Rewritten, not dropped, so the sender still
+  # shows up under project "invalid". Loki indexes only resource attributes; a metric
+  # datapoint attribute also becomes a Prometheus label, so that context is covered too.
+  transform/identity:
+    error_mode: ignore
+    trace_statements: &identity
+      - context: resource
+        statements:
+          - set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil and not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$")
+          - set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil and not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$")
+    log_statements: *identity
+    metric_statements:
+      - context: resource
+        statements:
+          - set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil and not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$")
+          - set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil and not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$")
+      - context: datapoint
+        statements:
+          - set(datapoint.attributes["project"], "invalid") where datapoint.attributes["project"] != nil and not IsMatch(datapoint.attributes["project"], "^[a-z0-9][a-z0-9-]*$")
+          - set(datapoint.attributes["env"], "invalid") where datapoint.attributes["env"] != nil and not IsMatch(datapoint.attributes["env"], "^[a-z0-9][a-z0-9-]*$")
+
   # Stamped here with upsert, so a sender cannot claim another department.
   # Literal rather than an env knob: one value has ever been correct, and a knob here
   # is a silent-failure surface. A hub brought up with the wrong value mislabels every
@@ -159,15 +182,15 @@ service:
   pipelines:
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, resource/department, batch]
+      processors: [memory_limiter, transform/identity, resource/department, batch]
       exporters: [otlp_http/loki, count]
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, resource/department, batch]
+      processors: [memory_limiter, transform/identity, resource/department, batch]
       exporters: [otlp_grpc/tempo, count]
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, resource/department, batch]
+      processors: [memory_limiter, transform/identity, resource/department, batch]
       exporters: [otlp_http/prometheus, count]
     # The counters themselves. No batcher: it reordered timestamps ~1/min, which
     # delta_to_cumulative refused as out of order. `interval` does the collapsing.

@@ -8,6 +8,13 @@ Notable changes to this stack. Format follows
 
 ## [0.7.0] - 2026-12-04
 
+### Upgrade
+
+- Before upgrading the hub, check that every sender's `project` and `env` match
+  `[a-z0-9][a-z0-9-]*`: `count by (project, env) ({__name__=~"telemetry_(datapoints|logs|spans)_total"})` in
+  Prometheus lists them. A sender with any other value reports as `invalid` after the
+  upgrade, and its project alerts as silent.
+
 ### Added
 
 - Append `:metrics-only` to a `stacks` mapping (`worker=example-worker/staging:metrics-only`)
@@ -21,10 +28,13 @@ Notable changes to this stack. Format follows
 - A Grafana admin can give a Cloudflare Access operator the Editor role to enable
   Explore; Grafana keeps that role on later logins. See
   [changing the Cloudflare edge](docs/RUNBOOK.md#changing-the-cloudflare-edge).
+- A [roadmap](docs/roadmap.md) of the work planned for the hub and spokes.
 
-### Documentation
+### Security
 
-- Add the [monitoring roadmap](docs/roadmap.md).
+- The hub records a `project` or `env` value outside `[a-z0-9][a-z0-9-]*` as `invalid`,
+  so a sender can't break the dashboard queries and links those labels feed. See the
+  [naming conventions](docs/ONBOARDING.md#required-naming-conventions).
 
 ## [0.6.0] - 2026-12-03
 

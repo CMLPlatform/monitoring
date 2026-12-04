@@ -142,6 +142,21 @@ counted() {
 }
 poll counted || die "the count connector never advanced all three telemetry signal counters for this smoke run; the alert rules that key on it would never fire"
 
+# A project or env outside [a-z0-9][a-z0-9-]* must reach no label: it would break the
+# dashboard queries and links it is pasted into. One series per way in: the resource,
+# and a datapoint attribute.
+bad_res='{"attributes":[{"key":"service.name","value":{"stringValue":"smoke"}},{"key":"project","value":{"stringValue":"smoke\\\" || x"}},{"key":"env","value":{"stringValue":"CI ci"}}]}'
+bad_point='{"asInt":"'"$smoke_value"'","timeUnixNano":"'"$ts"'","attributes":[{"key":"project","value":{"stringValue":"smoke\\\"}"}},{"key":"env","value":{"stringValue":"ci"}}]}'
+otlp metrics '{"resourceMetrics":[{"resource":'"$bad_res"',"scopeMetrics":[{"metrics":[{"name":"smoke_identity","gauge":{"dataPoints":[{"asInt":"'"$smoke_value"'","timeUnixNano":"'"$ts"'"}]}}]}]},{"resource":'"$res"',"scopeMetrics":[{"metrics":[{"name":"smoke_identity_point","gauge":{"dataPoints":['"$bad_point"']}}]}]}]}' \
+    || die "the collector refused an OTLP metric with a malformed project"
+identity_rewritten() {
+    promq "{__name__=~\"smoke_identity(_point)?\"} == $smoke_value" | jq -e '
+        [.data.result[].metric] | length == 2
+        and all(.[]; (.project | test("^[a-z0-9][a-z0-9-]*$")) and (.env | test("^[a-z0-9][a-z0-9-]*$")))
+        and any(.[]; .project == "invalid")' >/dev/null
+}
+poll identity_rewritten || die "a malformed project or env reached Prometheus unchanged: $(promq '{__name__=~"smoke_identity(_point)?"}' | jq -c '[.data.result[].metric]')"
+
 # ------------------------------------------------------------- ntfy & blackbox
 # Verify ntfy health endpoint answers over the docker network.
 ntfy_healthy() {
