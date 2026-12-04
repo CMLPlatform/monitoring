@@ -157,8 +157,9 @@ otlp logs '{"resourceLogs":[{"resource":'"$res"',"scopeLogs":[{"logRecords":[{"t
 otlp traces '{"resourceSpans":[{"resource":'"$res"',"scopeSpans":[{"spans":[{"traceId":"'"$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"'","spanId":"'"$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"'","name":"smoke identity","kind":1,"startTimeUnixNano":"'"$ts"'","endTimeUnixNano":"'"$((run_start + 1))000000000"'","attributes":'"$bad_attr"'}]}]}]}' \
     || die "the collector refused an OTLP trace with a malformed project"
 # A range selector returns each sample's own timestamp, so the check sees only series
-# written by this run (the counters are restamped at receipt) and none an earlier run left.
-identity_query='{__name__=~"smoke_identity(_point|_bytes)?|telemetry_(datapoints|logs|spans)_total"}[2m]'
+# written by this run (the counters are restamped when `interval` emits) and none an
+# earlier run left. The range only bounds how long the check can wait, so it is wide.
+identity_query='{__name__=~"smoke_identity(_point|_bytes)?|telemetry_(datapoints|logs|spans)_total"}[10m]'
 identity_rewritten() {
     promq "$identity_query" | jq -e --argjson start "$run_start" '
         [.data.result[] | select(.values[-1][0] >= $start) | .metric] as $m
