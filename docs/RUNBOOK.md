@@ -18,13 +18,14 @@ the ingest panel is a backup/restore drill.
    Open **Service Health**, then select the service. Keep the incident time
    range while comparing request rate, errors and latency.
    Check **Outside-in Probes** for HTTP probe status and sample age. A target
-   with no recent result is not a failed probe. An empty table means the live
-   Prometheus has no matching scrape target.
+   with no recent result is not a failed probe. An empty table means Prometheus
+   had no matching scrape target at the end of the selected time range.
 3. Open **Logs** with the same project, environment and service. Expand an
    error or warning. Follow its `trace_id` link into Tempo when one exists.
    A log without a trace ID cannot open a correlated trace.
-   Operators can use **Search project traces** to search Tempo in Explore
-   without a trace ID. The link carries the project, environment and time range.
+   Operators with the Editor role (see
+   [changing the Cloudflare edge](#changing-the-cloudflare-edge)) can use
+   **Search project traces** to search Tempo in Explore without a trace ID. The link carries the project, environment and time range.
 4. After a repair, check fresh telemetry and current scrape status. Confirm
    the error rate falls with observed traffic and the alert resolves.
    An old healthy chart or an empty error panel does not prove recovery.
@@ -225,7 +226,7 @@ comparison stays true for the duration of `for`:
 | `ContainerRestarting` | container-lifecycle | warning | 10m | Container restarts >3 times within 1 hour. |
 | `ContainerOOMKilled` | container-lifecycle | warning | 0m | Container terminated by host kernel OOM killer. |
 | `ProjectTelemetrySilent` | spoke | critical | 15m | Spoke service stopped shipping OTel telemetry. |
-| `ProjectsUncovered` | _coverage | warning | 15m | Telemetry received from unlisted project; register in projects.yaml. |
+| `ProjectsUncovered` | _coverage | warning | 15m | Telemetry received from unlisted project; register in projects.yaml. For `unknown` or `invalid`, fix the sender instead. |
 
 ## Alert delivery
 
@@ -356,8 +357,14 @@ tofu apply
   `tofu output -raw grafana_access_aud`) in `.env`. Grafana then verifies
   the Access JWT. New accounts start as Viewer. After an operator signs in,
   a Grafana admin can change that account's organization role to Editor to
-  enable Explore. That role also allows dashboard editing. Grafana preserves
-  manual role assignments on later logins. Verify Explore works for the
+  enable Explore. Editor also lets the account edit dashboards, add alert
+  rules and contact points (including webhooks to any URL Grafana can
+  reach), and add silences that mute critical alerts. The provisioned rules
+  and notification policies stay locked. Give it to trusted operators only.
+  Grafana preserves manual role assignments on later logins, so when an
+  operator leaves, set the account back to Viewer, remove them from
+  `grafana_allowed_emails` and revoke their Access session (see granting or
+  revoking Grafana access above). Verify Explore works for the
   operator and stays unavailable to a Viewer. Viewer can still query data
   sources in the same organization.
   The aud pin is required. The JWK set is team-wide, so without it a token

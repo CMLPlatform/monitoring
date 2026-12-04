@@ -115,6 +115,10 @@ tests:
         values: '1+0x9 stale'
       - series: 'probe_success{job="blackbox",project="review",env="test",instance="removed"}'
         values: '1+0x9 stale'
+      - series: 'up{job="blackbox",project="review",env="test",instance="edge"}'
+        values: '1+0x10'
+      - series: 'probe_success{job="blackbox",project="review",env="test",instance="edge"}'
+        values: '1+0x7 _ _ _'
       - series: 'up{job="blackbox",project="review",env="prod",instance="other-environment"}'
         values: '1+0x10'
     promql_expr_test:
@@ -131,6 +135,8 @@ tests:
             value: 2
           - labels: '{job="blackbox",project="review",env="test",instance="stale"}'
             value: 2
+          - labels: '{job="blackbox",project="review",env="test",instance="edge"}'
+            value: 1
       - expr: PROBE_AGE
         eval_time: 5m
         exp_samples:
@@ -142,6 +148,13 @@ tests:
             value: 30
           - labels: '{job="blackbox",project="review",env="test",instance="stale"}'
             value: 180
+          - labels: '{job="blackbox",project="review",env="test",instance="edge"}'
+            value: 90
+      - expr: PROBE_AGE
+        eval_time: 19m15s
+        exp_samples:
+          - labels: '{job="blackbox",project="review",env="test",instance="failed-scrape"}'
+            value: 885
       - expr: PROBE_AGE
         eval_time: 19m45s
         exp_samples: []

@@ -6,10 +6,35 @@ Notable changes to this stack. Format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
+### Upgrade
+
+- Before upgrading the hub, check that every sender's `project` and `env` match
+  `[a-z0-9][a-z0-9-]*`: `count by (project, env) ({__name__=~"telemetry_(datapoints|logs|spans)_total"})` in
+  Prometheus lists them. A sender with any other value reports as `invalid` after the
+  upgrade, and its project alerts as silent.
+
 ### Added
 
-- Shared-host overlays can collect container metrics without shipping a specific
-  stack's stdout logs. See the [host overlay setup](templates/README.md).
+- Append `:metrics-only` to a `stacks` mapping (`worker=example-worker/staging:metrics-only`)
+  to ship a stack's container metrics without its stdout logs. Remove the suffix before
+  rolling a host back below 0.7.0; older templates reject it. See the
+  [host overlay setup](templates/README.md#onboarding-a-project-and-its-machine).
+- During an incident, check outside-in HTTP probe status and sample age, and
+  search a project's traces in Tempo without a trace ID. Project and environment
+  filters keep projects that went silent earlier in the time range. See the
+  [incident workflow](docs/RUNBOOK.md#incident-workflow).
+- A Grafana admin can give a Cloudflare Access operator the Editor role to enable
+  Explore; Grafana keeps that role on later logins. See
+  [changing the Cloudflare edge](docs/RUNBOOK.md#changing-the-cloudflare-edge).
+- A [roadmap](docs/roadmap.md) of the work planned for the hub and spokes.
+
+### Security
+
+- The hub records a `project` or `env` value outside `[a-z0-9][a-z0-9-]*` as `invalid`,
+  so a sender can't break the dashboard queries and links those labels feed. See the
+  [naming conventions](docs/ONBOARDING.md#required-naming-conventions).
 
 ## [0.6.0] - 2026-12-03
 
@@ -511,7 +536,8 @@ Initial stack: OTel Collector → Loki / Tempo / Prometheus → Grafana wired
 for cross-signal correlation, exposed via Cloudflare Tunnel, with RELab
 dashboards.
 
-[Unreleased]: https://github.com/CMLPlatform/monitoring/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/CMLPlatform/monitoring/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/CMLPlatform/monitoring/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/CMLPlatform/monitoring/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/CMLPlatform/monitoring/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/CMLPlatform/monitoring/compare/v0.3.0...v0.4.0

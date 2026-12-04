@@ -144,7 +144,7 @@
     {
       "type": "table",
       "title": "Outside-in Probes",
-      "description": "HTTP probes from the hub at the end of the selected time range. No recent data means the last result is older than 90 seconds, the scrape failed, or no result arrived. Last sample age looks back up to 15 minutes. An empty table means Prometheus has no matching scrape target. This does not show the independent evidence probe.",
+      "description": "HTTP probes from the hub at the end of the selected time range. No recent data means the last result is older than 90 seconds, the scrape failed, or no result arrived. Last sample age looks back up to 15 minutes. An empty table means Prometheus had no matching scrape target at the end of the selected time range. This does not show the independent evidence probe.",
       "gridPos": {
         "h": 6,
         "w": 24,

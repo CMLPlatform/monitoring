@@ -35,6 +35,8 @@ Every signal requires three identity labels to route correctly and avoid alertin
 2. **`project`**: The project identifier registered with the hub (e.g. `r9lab`).
 3. **`env`**: Environment tier: `prod`, `staging`, or `dev`.
 
+`project` and `env` must match `[a-z0-9][a-z0-9-]*`. The hub records any other value as `invalid`.
+
 Keep metric labels low-cardinality. Put user identifiers, request IDs, and query parameters inside log messages or span attributes, never in resource attributes or metric labels.
 
 ---
@@ -140,4 +142,4 @@ Applications cannot monitor host CPU, memory, disk saturation, or container cras
 
 A shared Grafana Alloy agent runs on each project host to collect system metrics and Docker logs. Run `./bootstrap.sh <project> <env>` on the monitoring host to generate the project configuration and alerts.
 
-Complete host agent deployment steps are documented in [templates/README.md](../templates/README.md).
+Complete host agent deployment steps are documented in [templates/README.md](../templates/README.md). To skip a stack's stdout logs, append `:metrics-only` to its `stacks` mapping.

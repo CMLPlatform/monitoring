@@ -39,7 +39,9 @@ List each Compose project once. The agent skips containers from unlisted Compose
 projects. By default, listed stacks ship container
 metrics and stdout logs. Append `:metrics-only` to a mapping to skip that stack's
 logs, for example `worker=example-worker/staging:metrics-only`. This setting
-doesn't affect telemetry an application sends directly to the hub.
+doesn't affect telemetry an application sends directly to the hub. Logs already
+in Loki stay until retention removes them. After `copier update`,
+[restart the agent](#apply-an-update-on-the-host) to apply the change.
 `just overlay-check` renders both layers and compares each vendored file with its
 source here.
 

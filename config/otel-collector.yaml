@@ -1,5 +1,5 @@
 # Ingestion gateway: receives OTLP from all projects and fans out to the
-# backends. Keep it dumb; shaping and enrichment belong at the app edge.
+# backends. Keep it dumb: beyond identity-label hygiene, shaping and enrichment belong at the app edge.
 
 extensions:
   bearertokenauth:
@@ -69,6 +69,109 @@ connectors:
         description: Metric streams received.
 
 processors:
+  # project and env become Loki and Prometheus labels and are pasted into dashboard
+  # queries, links and alert text, so a value outside bootstrap.sh's [a-z0-9][a-z0-9-]*
+  # (a quote, a space) could break or rewrite them. Rewritten, not dropped, so the sender
+  # still shows up under project "invalid". Every context is covered: the count connector
+  # reads a record's, span's, datapoint's or scope's own attribute before the resource's, and
+  # a datapoint attribute overrides the promoted resource label in Prometheus. Non-string
+  # values are rewritten too: IsMatch sees bytes as hex, the backends write base64.
+  transform/identity:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements:
+          - >-
+            set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil
+            and (not IsString(resource.attributes["project"])
+            or not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
+            and (not IsString(resource.attributes["env"])
+            or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: scope
+        statements:
+          - >-
+            set(scope.attributes["project"], "invalid") where scope.attributes["project"] != nil
+            and (not IsString(scope.attributes["project"])
+            or not IsMatch(scope.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(scope.attributes["env"], "invalid") where scope.attributes["env"] != nil
+            and (not IsString(scope.attributes["env"])
+            or not IsMatch(scope.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: span
+        statements:
+          - >-
+            set(span.attributes["project"], "invalid") where span.attributes["project"] != nil
+            and (not IsString(span.attributes["project"])
+            or not IsMatch(span.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(span.attributes["env"], "invalid") where span.attributes["env"] != nil
+            and (not IsString(span.attributes["env"])
+            or not IsMatch(span.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+    log_statements:
+      - context: resource
+        statements:
+          - >-
+            set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil
+            and (not IsString(resource.attributes["project"])
+            or not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
+            and (not IsString(resource.attributes["env"])
+            or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: scope
+        statements:
+          - >-
+            set(scope.attributes["project"], "invalid") where scope.attributes["project"] != nil
+            and (not IsString(scope.attributes["project"])
+            or not IsMatch(scope.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(scope.attributes["env"], "invalid") where scope.attributes["env"] != nil
+            and (not IsString(scope.attributes["env"])
+            or not IsMatch(scope.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: log
+        statements:
+          - >-
+            set(log.attributes["project"], "invalid") where log.attributes["project"] != nil
+            and (not IsString(log.attributes["project"])
+            or not IsMatch(log.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(log.attributes["env"], "invalid") where log.attributes["env"] != nil
+            and (not IsString(log.attributes["env"])
+            or not IsMatch(log.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+    metric_statements:
+      - context: resource
+        statements:
+          - >-
+            set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil
+            and (not IsString(resource.attributes["project"])
+            or not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
+            and (not IsString(resource.attributes["env"])
+            or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: scope
+        statements:
+          - >-
+            set(scope.attributes["project"], "invalid") where scope.attributes["project"] != nil
+            and (not IsString(scope.attributes["project"])
+            or not IsMatch(scope.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(scope.attributes["env"], "invalid") where scope.attributes["env"] != nil
+            and (not IsString(scope.attributes["env"])
+            or not IsMatch(scope.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: datapoint
+        statements:
+          - >-
+            set(datapoint.attributes["project"], "invalid") where datapoint.attributes["project"] != nil
+            and (not IsString(datapoint.attributes["project"])
+            or not IsMatch(datapoint.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(datapoint.attributes["env"], "invalid") where datapoint.attributes["env"] != nil
+            and (not IsString(datapoint.attributes["env"])
+            or not IsMatch(datapoint.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+
   # Stamped here with upsert, so a sender cannot claim another department.
   # Literal rather than an env knob: one value has ever been correct, and a knob here
   # is a silent-failure surface. A hub brought up with the wrong value mislabels every
@@ -159,15 +262,15 @@ service:
   pipelines:
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, resource/department, batch]
+      processors: [memory_limiter, transform/identity, resource/department, batch]
       exporters: [otlp_http/loki, count]
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, resource/department, batch]
+      processors: [memory_limiter, transform/identity, resource/department, batch]
       exporters: [otlp_grpc/tempo, count]
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, resource/department, batch]
+      processors: [memory_limiter, transform/identity, resource/department, batch]
       exporters: [otlp_http/prometheus, count]
     # The counters themselves. No batcher: it reordered timestamps ~1/min, which
     # delta_to_cumulative refused as out of order. `interval` does the collapsing.
