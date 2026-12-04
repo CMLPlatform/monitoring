@@ -1,5 +1,5 @@
 # Ingestion gateway: receives OTLP from all projects and fans out to the
-# backends. Keep it dumb; shaping and enrichment belong at the app edge.
+# backends. Keep it dumb: beyond identity-label hygiene, shaping and enrichment belong at the app edge.
 
 extensions:
   bearertokenauth:
@@ -73,7 +73,7 @@ processors:
   # queries, links and alert text, so a value outside bootstrap.sh's [a-z0-9][a-z0-9-]*
   # (a quote, a space) could break or rewrite them. Rewritten, not dropped, so the sender
   # still shows up under project "invalid". Every context is covered: the count connector
-  # reads a log record's, span's or datapoint's own attribute before the resource's, and
+  # reads a record's, span's, datapoint's or scope's own attribute before the resource's, and
   # a datapoint attribute overrides the promoted resource label in Prometheus. Non-string
   # values are rewritten too: IsMatch sees bytes as hex, the backends write base64.
   transform/identity:
@@ -89,6 +89,16 @@ processors:
             set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
             and (not IsString(resource.attributes["env"])
             or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: scope
+        statements:
+          - >-
+            set(scope.attributes["project"], "invalid") where scope.attributes["project"] != nil
+            and (not IsString(scope.attributes["project"])
+            or not IsMatch(scope.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(scope.attributes["env"], "invalid") where scope.attributes["env"] != nil
+            and (not IsString(scope.attributes["env"])
+            or not IsMatch(scope.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
       - context: span
         statements:
           - >-
@@ -110,6 +120,16 @@ processors:
             set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
             and (not IsString(resource.attributes["env"])
             or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: scope
+        statements:
+          - >-
+            set(scope.attributes["project"], "invalid") where scope.attributes["project"] != nil
+            and (not IsString(scope.attributes["project"])
+            or not IsMatch(scope.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(scope.attributes["env"], "invalid") where scope.attributes["env"] != nil
+            and (not IsString(scope.attributes["env"])
+            or not IsMatch(scope.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
       - context: log
         statements:
           - >-
@@ -131,6 +151,16 @@ processors:
             set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
             and (not IsString(resource.attributes["env"])
             or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: scope
+        statements:
+          - >-
+            set(scope.attributes["project"], "invalid") where scope.attributes["project"] != nil
+            and (not IsString(scope.attributes["project"])
+            or not IsMatch(scope.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(scope.attributes["env"], "invalid") where scope.attributes["env"] != nil
+            and (not IsString(scope.attributes["env"])
+            or not IsMatch(scope.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
       - context: datapoint
         statements:
           - >-
