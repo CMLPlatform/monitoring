@@ -100,7 +100,7 @@ just check
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Host operations, pre-flight guards, alerts, and troubleshooting |
 | [docs/adr/](docs/adr/) | Architectural Decision Records (ADR 0001, ADR 0002) |
 | [CHANGELOG.md](CHANGELOG.md) | Release history and upgrade notes |
-| [docs/roadmap.md](docs/roadmap.md) | Planned rollouts, recovery checks, and features |
+| [docs/roadmap.md](docs/roadmap.md) | Planned rollouts and recovery checks |
 | [CONTRIBUTING.md](.github/CONTRIBUTING.md) | Contribution workflow, conventions, and checks |
 | [SECURITY.md](.github/SECURITY.md) | Security policy and vulnerability disclosure |
 

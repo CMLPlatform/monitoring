@@ -70,27 +70,77 @@ connectors:
 
 processors:
   # project and env become Loki and Prometheus labels and are pasted into dashboard
-  # queries and links, so a value outside bootstrap.sh's [a-z0-9][a-z0-9-]* (a quote,
-  # a space) could break or rewrite them. Rewritten, not dropped, so the sender still
-  # shows up under project "invalid". Loki indexes only resource attributes; a metric
-  # datapoint attribute also becomes a Prometheus label, so that context is covered too.
+  # queries, links and alert text, so a value outside bootstrap.sh's [a-z0-9][a-z0-9-]*
+  # (a quote, a space) could break or rewrite them. Rewritten, not dropped, so the sender
+  # still shows up under project "invalid". Every context is covered: the count connector
+  # reads a log record's, span's or datapoint's own attribute before the resource's, and
+  # a datapoint attribute overrides the promoted resource label in Prometheus. Non-string
+  # values are rewritten too: IsMatch sees bytes as hex, the backends write base64.
   transform/identity:
     error_mode: ignore
-    trace_statements: &identity
+    trace_statements:
       - context: resource
         statements:
-          - set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil and not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$")
-          - set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil and not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$")
-    log_statements: *identity
+          - >-
+            set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil
+            and (not IsString(resource.attributes["project"])
+            or not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
+            and (not IsString(resource.attributes["env"])
+            or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: span
+        statements:
+          - >-
+            set(span.attributes["project"], "invalid") where span.attributes["project"] != nil
+            and (not IsString(span.attributes["project"])
+            or not IsMatch(span.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(span.attributes["env"], "invalid") where span.attributes["env"] != nil
+            and (not IsString(span.attributes["env"])
+            or not IsMatch(span.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+    log_statements:
+      - context: resource
+        statements:
+          - >-
+            set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil
+            and (not IsString(resource.attributes["project"])
+            or not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
+            and (not IsString(resource.attributes["env"])
+            or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
+      - context: log
+        statements:
+          - >-
+            set(log.attributes["project"], "invalid") where log.attributes["project"] != nil
+            and (not IsString(log.attributes["project"])
+            or not IsMatch(log.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(log.attributes["env"], "invalid") where log.attributes["env"] != nil
+            and (not IsString(log.attributes["env"])
+            or not IsMatch(log.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
     metric_statements:
       - context: resource
         statements:
-          - set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil and not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$")
-          - set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil and not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$")
+          - >-
+            set(resource.attributes["project"], "invalid") where resource.attributes["project"] != nil
+            and (not IsString(resource.attributes["project"])
+            or not IsMatch(resource.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(resource.attributes["env"], "invalid") where resource.attributes["env"] != nil
+            and (not IsString(resource.attributes["env"])
+            or not IsMatch(resource.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
       - context: datapoint
         statements:
-          - set(datapoint.attributes["project"], "invalid") where datapoint.attributes["project"] != nil and not IsMatch(datapoint.attributes["project"], "^[a-z0-9][a-z0-9-]*$")
-          - set(datapoint.attributes["env"], "invalid") where datapoint.attributes["env"] != nil and not IsMatch(datapoint.attributes["env"], "^[a-z0-9][a-z0-9-]*$")
+          - >-
+            set(datapoint.attributes["project"], "invalid") where datapoint.attributes["project"] != nil
+            and (not IsString(datapoint.attributes["project"])
+            or not IsMatch(datapoint.attributes["project"], "^[a-z0-9][a-z0-9-]*$"))
+          - >-
+            set(datapoint.attributes["env"], "invalid") where datapoint.attributes["env"] != nil
+            and (not IsString(datapoint.attributes["env"])
+            or not IsMatch(datapoint.attributes["env"], "^[a-z0-9][a-z0-9-]*$"))
 
   # Stamped here with upsert, so a sender cannot claim another department.
   # Literal rather than an env knob: one value has ever been correct, and a knob here

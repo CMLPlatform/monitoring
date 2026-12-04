@@ -143,19 +143,28 @@ counted() {
 poll counted || die "the count connector never advanced all three telemetry signal counters for this smoke run; the alert rules that key on it would never fire"
 
 # A project or env outside [a-z0-9][a-z0-9-]* must reach no label: it would break the
-# dashboard queries and links it is pasted into. One series per way in: the resource,
-# and a datapoint attribute.
+# dashboard queries, links and alert text it is pasted into. One case per way in: the
+# resource (a string and a bytes value), a datapoint, a log record and a span attribute.
 bad_res='{"attributes":[{"key":"service.name","value":{"stringValue":"smoke"}},{"key":"project","value":{"stringValue":"smoke\\\" || x"}},{"key":"env","value":{"stringValue":"CI ci"}}]}'
+bytes_res='{"attributes":[{"key":"service.name","value":{"stringValue":"smoke"}},{"key":"project","value":{"bytesValue":"//8="}},{"key":"env","value":{"stringValue":"ci"}}]}'
+bad_attr='[{"key":"project","value":{"stringValue":"smoke\\\" || x"}},{"key":"env","value":{"stringValue":"ci}"}}]'
 bad_point='{"asInt":"'"$smoke_value"'","timeUnixNano":"'"$ts"'","attributes":[{"key":"project","value":{"stringValue":"smoke\\\"}"}},{"key":"env","value":{"stringValue":"ci"}}]}'
-otlp metrics '{"resourceMetrics":[{"resource":'"$bad_res"',"scopeMetrics":[{"metrics":[{"name":"smoke_identity","gauge":{"dataPoints":[{"asInt":"'"$smoke_value"'","timeUnixNano":"'"$ts"'"}]}}]}]},{"resource":'"$res"',"scopeMetrics":[{"metrics":[{"name":"smoke_identity_point","gauge":{"dataPoints":['"$bad_point"']}}]}]}]}' \
+otlp metrics '{"resourceMetrics":[{"resource":'"$bad_res"',"scopeMetrics":[{"metrics":[{"name":"smoke_identity","gauge":{"dataPoints":[{"asInt":"'"$smoke_value"'","timeUnixNano":"'"$ts"'"}]}}]}]},{"resource":'"$res"',"scopeMetrics":[{"metrics":[{"name":"smoke_identity_point","gauge":{"dataPoints":['"$bad_point"']}}]}]},{"resource":'"$bytes_res"',"scopeMetrics":[{"metrics":[{"name":"smoke_identity_bytes","gauge":{"dataPoints":[{"asInt":"'"$smoke_value"'","timeUnixNano":"'"$ts"'"}]}}]}]}]}' \
     || die "the collector refused an OTLP metric with a malformed project"
+otlp logs '{"resourceLogs":[{"resource":'"$res"',"scopeLogs":[{"logRecords":[{"timeUnixNano":"'"$ts"'","body":{"stringValue":"smoke identity"},"attributes":'"$bad_attr"'}]}]}]}' \
+    || die "the collector refused an OTLP log with a malformed project"
+otlp traces '{"resourceSpans":[{"resource":'"$res"',"scopeSpans":[{"spans":[{"traceId":"'"$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"'","spanId":"'"$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"'","name":"smoke identity","kind":1,"startTimeUnixNano":"'"$ts"'","endTimeUnixNano":"'"$((run_start + 1))000000000"'","attributes":'"$bad_attr"'}]}]}]}' \
+    || die "the collector refused an OTLP trace with a malformed project"
+identity_query='{__name__=~"smoke_identity(_point|_bytes)?|telemetry_(datapoints|logs|spans)_total"}'
 identity_rewritten() {
-    promq "{__name__=~\"smoke_identity(_point)?\"} == $smoke_value" | jq -e '
-        [.data.result[].metric] | length == 2
-        and all(.[]; (.project | test("^[a-z0-9][a-z0-9-]*$")) and (.env | test("^[a-z0-9][a-z0-9-]*$")))
-        and any(.[]; .project == "invalid")' >/dev/null
+    promq "$identity_query" | jq -e '
+        [.data.result[].metric] as $m
+        | ([$m[] | select(.__name__ | startswith("smoke_identity"))] | length == 3)
+        and ([$m[] | select(.__name__ == "telemetry_logs_total" or .__name__ == "telemetry_spans_total")
+              | select(.project == "invalid")] | length == 2)
+        and all($m[]; (.project | test("^[a-z0-9][a-z0-9-]*$")) and (.env | test("^[a-z0-9][a-z0-9-]*$")))' >/dev/null
 }
-poll identity_rewritten || die "a malformed project or env reached Prometheus unchanged: $(promq '{__name__=~"smoke_identity(_point)?"}' | jq -c '[.data.result[].metric]')"
+poll identity_rewritten || die "a malformed project or env reached Prometheus unchanged: $(promq "$identity_query" | jq -c '[.data.result[].metric | {__name__, project, env}]')"
 
 # ------------------------------------------------------------- ntfy & blackbox
 # Verify ntfy health endpoint answers over the docker network.
