@@ -50,14 +50,14 @@ repos:
 
   # GitHub's "Cite this repository" silently drops a CITATION.cff that fails its schema.
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: a76b92851fc9eede9f9bc4073eb55202f34eb0df # frozen: 0.39.0
+    rev: 5cd68003238a7d47422b94d96a5fa492667cc92c # frozen: 0.40.0
     hooks:
       - id: check-citation-file-format
 
   # CITATION.cff is the source: any codemeta.json or .zenodo.json must agree with it, and
   # `prek run citesync-write --hook-stage manual --all-files` rewrites them to match.
   - repo: https://github.com/simonvanlierde/citesync
-    rev: ba91852652f14682078fc0d93d7123ad5131d289 # frozen: v0.6.0
+    rev: fb1aed7f3b570cc520f53b29c8d3621f1e315b13 # frozen: v0.9.0
     hooks:
       - id: citesync
       - id: citesync-write
@@ -106,14 +106,14 @@ repos:
   # and shellcheck over every `run:` when shellcheck is on PATH. jactionlint is a
   # maintained fork of actionlint that adds release, cache and concurrency checks.
   - repo: https://github.com/jdx/jactionlint
-    rev: 72c00452809bcca05b8bc12acdcf15dd7a9c1c5e # frozen: v2.6.0
+    rev: 1342457921f4894b882889c5beaa42ff39d417e4 # frozen: v2.7.0
     hooks:
       - id: jactionlint
 
   # Misspelt words in code, comments and docs. It fixes the ones it is sure of and
   # fails, so you review the fix. List a word it must leave alone in _typos.toml.
   - repo: https://github.com/crate-ci/typos
-    rev: 276087d9a4f06398b3e04825487805e2d7375888 # frozen: v1.52.2
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
     hooks:
       - id: typos
         # Copier writes the template's commit id here, and a hex id can spell a word
